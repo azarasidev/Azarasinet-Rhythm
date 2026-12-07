@@ -1,0 +1,2588 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>MIDI音ゲー</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #f2f5f9;
+        --panel: #ffffff;
+        --panel-2: #e8eef5;
+        --ink: #16222e;
+        --ink-dim: #5a6b7a;
+        --line: #d3dde6;
+        --accent: #0284c7;
+        --accent-ink: #ffffff;
+        --good: #059669;
+        --warn: #d97706;
+        --bad: #dc2626;
+        --field: #0a1017;
+        --radius: 14px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0f14;
+          --panel: #131a22;
+          --panel-2: #1a232e;
+          --ink: #e8f0f7;
+          --ink-dim: #93a5b5;
+          --line: #26313d;
+          --accent: #38bdf8;
+          --accent-ink: #06222f;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+        line-height: 1.6;
+      }
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.75rem; }
+      .wrap { max-width: 880px; margin: 0 auto; padding: 16px 14px 48px; }
+      nav.top {
+        display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+        padding: 10px 0 4px;
+      }
+      nav.top a {
+        display: inline-flex; align-items: center; min-height: 40px;
+        padding: 6px 16px; border-radius: 999px; text-decoration: none;
+        background: var(--panel-2); color: var(--ink); font-weight: 700; font-size: 0.95rem;
+        border: 1px solid var(--line);
+      }
+      nav.top a.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+      section { margin-top: 22px; }
+      h2 {
+        font-size: 1.35rem; font-weight: 800; margin: 0 0 4px;
+        display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+      }
+      h2 .sub { font-size: 0.85rem; font-weight: 500; color: var(--ink-dim); }
+      .card {
+        background: var(--panel); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: 16px;
+      }
+      .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .row + .row { margin-top: 10px; }
+      label.f { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; font-weight: 700; color: var(--ink-dim); }
+      select, input[type="text"] {
+        font: inherit; font-size: 0.95rem; color: var(--ink);
+        background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+        padding: 8px 10px;
+      }
+      .btn {
+        font: inherit; font-weight: 800; font-size: 1rem; cursor: pointer;
+        border-radius: 12px; border: 1px solid var(--line);
+        background: var(--panel-2); color: var(--ink); padding: 10px 20px;
+      }
+      .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+      .btn.big { font-size: 1.15rem; padding: 12px 34px; }
+      .btn:disabled { opacity: 0.45; cursor: default; }
+      .btn:active { transform: translateY(1px); }
+      /* ---------- game ---------- */
+      .stage {
+        position: relative; border-radius: var(--radius); overflow: hidden;
+        background: var(--field); border: 1px solid var(--line);
+        isolation: isolate;
+      }
+      .bg-media { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #000; }
+      .bg-media video, .bg-media iframe {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        object-fit: cover; border: 0; pointer-events: none;
+      }
+      .bg-media iframe { width: 177.78vh; height: 56.25vw; min-width: 100%; min-height: 100%; left: 50%; top: 50%; transform: translate(-50%, -50%); object-fit: unset; }
+      .bg-media iframe.contain { width: 100%; height: 100%; min-width: 0; min-height: 0; left: 0; top: 0; transform: none; }
+      .bg-media[hidden] { display: none; }
+      canvas#game { display: block; width: 100%; height: min(62vh, 560px); touch-action: none; position: relative; z-index: 1; }
+      /* long-press must play the game, never select text / open the
+         iOS callout or a context menu over the field */
+      .stage, .stage * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      .stage { touch-action: none; }
+      .stage .hud { z-index: 2; }
+      .stage .overlay { z-index: 3; }
+      .bg-controls { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+      .bg-controls input[type="range"] { accent-color: var(--accent); min-height: auto; height: 28px; }
+      .bg-name { font-size: .85rem; color: var(--ink-dim); word-break: break-all; }
+      .bg-name.on { color: var(--good); font-weight: 700; }
+      .hud {
+        position: absolute; inset: 0; pointer-events: none;
+        display: flex; flex-direction: column; justify-content: space-between;
+        padding: 10px 14px;
+      }
+      .hud .top { display: flex; justify-content: space-between; align-items: flex-start; color: #eaf4fb; }
+      .hud .score { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+      .hud .score small { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: .12em; color: #9fc3d8; }
+      .hud .songname { font-size: 0.85rem; font-weight: 700; color: #cfe6f2; text-shadow: 0 2px 8px rgba(0,0,0,.6); text-align: right; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .hud .auto-badge {
+        align-self: flex-start; margin-top: 4px; padding: 3px 12px; border-radius: 999px;
+        background: #ffd94d; color: #3a2a00; font-weight: 800; font-size: 0.8rem; letter-spacing: .14em;
+        box-shadow: 0 2px 10px rgba(0,0,0,.5);
+      }
+      .hud .auto-badge[hidden] { display: none; }
+      .overlay {
+        position: absolute; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 14px; text-align: center;
+        background: rgba(5, 10, 15, 0.72); color: #eef7fc; padding: 20px;
+      }
+      .overlay[hidden] { display: none; }
+      .overlay .big-msg { font-size: 1.6rem; font-weight: 800; }
+      .overlay .note { font-size: 0.9rem; color: #b9d2e0; max-width: 30em; }
+      .overlay .row { justify-content: center; }
+      .overlay .btn { background: #1d2c3a; color: #eef7fc; border-color: #33505f; }
+      .overlay .btn.primary { background: var(--accent); color: #06222f; border-color: transparent; }
+      .result-grid {
+        display: grid; grid-template-columns: auto auto; gap: 2px 22px;
+        font-size: 1rem; text-align: left; font-variant-numeric: tabular-nums;
+      }
+      .result-grid b { text-align: right; }
+      .rank { font-size: 3.4rem; font-weight: 800; line-height: 1; color: #ffd94d; text-shadow: 0 4px 18px rgba(255,190,0,.35); }
+      .progressbar { height: 6px; background: #223140; border-radius: 3px; overflow: hidden; margin-top: 10px; }
+      .progressbar > div { height: 100%; width: 0%; background: var(--accent); transition: width .2s linear; }
+      /* ---------- converter ---------- */
+      .conv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+      @media (max-width: 680px) { .conv-grid { grid-template-columns: 1fr; } }
+      .drop {
+        border: 2px dashed var(--line); border-radius: var(--radius);
+        padding: 26px 16px; text-align: center; color: var(--ink-dim);
+        background: var(--panel); transition: border-color .15s, background .15s;
+      }
+      .drop.drag { border-color: var(--accent); background: var(--panel-2); color: var(--ink); }
+      .drop strong { color: var(--ink); font-size: 1.05rem; }
+      .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+      .stat { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+      .stat .k { font-size: 0.72rem; font-weight: 700; color: var(--ink-dim); letter-spacing: .06em; }
+      .stat .v { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+      .msg { font-size: 0.9rem; margin-top: 10px; }
+      .msg.err { color: var(--bad); font-weight: 700; }
+      .msg.ok { color: var(--good); font-weight: 700; }
+      .keys-help { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+      .kbd {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 34px; height: 34px; padding: 0 8px; border-radius: 8px;
+        background: var(--panel-2); border: 1px solid var(--line); border-bottom-width: 3px;
+        font-weight: 800; font-size: 0.9rem;
+      }
+      p.small { font-size: 0.88rem; color: var(--ink-dim); }
+      ul.howto { margin: 6px 0 0; padding-left: 1.2em; font-size: 0.92rem; }
+      ul.howto li { margin: 3px 0; }
+      input[type="file"] {
+        font: inherit; font-size: 0.9rem; color: var(--ink);
+        background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+        padding: 8px; max-width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <nav class="top">
+        <a class="primary" href="#play">▶ プレイ</a>
+        <a href="#convert">MIDI・音声 → 譜面変換</a>
+        <a href="#howto">遊び方</a>
+      </nav>
+
+      <!-- ================= GAME ================= -->
+      <section id="play">
+        <h2>プレイ <span class="sub">ノーツが判定ラインに重なった瞬間にタップ</span></h2>
+        <div class="card" style="margin-bottom:12px">
+          <div class="row">
+            <label class="f">曲・譜面
+              <select id="songSelect">
+                <option value="demo">デモ曲「あざらしブルー」（内蔵）</option>
+              </select>
+            </label>
+            <label class="f">流れる速さ
+              <select id="speedSelect">
+                <option value="0.8">ゆっくり ×0.8</option>
+                <option value="1" selected>ふつう ×1.0</option>
+                <option value="1.4">はやい ×1.4</option>
+                <option value="1.8">高速 ×1.8</option>
+                <option value="2.3">超高速 ×2.3</option>
+              </select>
+            </label>
+            <label class="f">音量 <span id="volLabel">80%</span>
+              <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <input type="range" id="volRange" min="0" max="100" step="5" value="80" aria-label="音量スライダー" style="accent-color:var(--accent);min-height:auto;height:28px;width:110px" />
+                <select id="volSelect" aria-label="音量プリセット">
+                  <option value="0">0%（ミュート）</option>
+                  <option value="0.05">5%</option>
+                  <option value="0.1">10%</option>
+                  <option value="0.15">15%</option>
+                  <option value="0.2">20%</option>
+                  <option value="0.25">25%</option>
+                  <option value="0.3">30%</option>
+                  <option value="0.35">35%</option>
+                  <option value="0.4">40%</option>
+                  <option value="0.45">45%</option>
+                  <option value="0.5">50%</option>
+                  <option value="0.55">55%</option>
+                  <option value="0.6">60%</option>
+                  <option value="0.65">65%</option>
+                  <option value="0.7">70%</option>
+                  <option value="0.75">75%</option>
+                  <option value="0.8" selected>80%</option>
+                  <option value="0.85">85%</option>
+                  <option value="0.9">90%</option>
+                  <option value="0.95">95%</option>
+                  <option value="1">100%</option>
+                </select>
+              </span>
+            </label>
+            <label class="f">モード
+              <select id="modeSelect">
+                <option value="normal" selected>通常プレイ</option>
+                <option value="auto">AUTO（自動プレイ）</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <button class="btn primary big" id="startBtn">▶ スタート</button>
+            <button class="btn" id="pauseBtn" disabled>一時停止</button>
+            <button class="btn" id="stopBtn" disabled>やめる</button>
+            <span class="small" id="chartInfo" style="font-size:.88rem;color:var(--ink-dim)"></span>
+          </div>
+          <div class="progressbar"><div id="progressBar"></div></div>
+
+          <div class="bg-controls">
+            <div class="row" style="margin-top:0">
+              <strong style="font-size:.95rem">🎬 背景動画</strong>
+              <span class="bg-name" id="bgName">未設定 — ゲーム画面の後ろに好きな動画を流せます</span>
+            </div>
+            <div class="row">
+              <label class="f">動画ファイルを選ぶ
+                <input type="file" id="bgFile" accept="video/*,.mp4,.webm,.mov,.m4v" aria-label="背景動画ファイルを選ぶ" />
+              </label>
+              <label class="f" style="flex:1;min-width:200px">動画URL / YouTube URL
+                <input type="text" id="bgUrl" placeholder="https://… .mp4 または YouTubeのURL" />
+              </label>
+              <button class="btn" id="bgUrlBtn" type="button" style="align-self:flex-end">URLを適用</button>
+            </div>
+            <div class="row">
+              <label class="f">動画の見え方
+                <select id="bgFit">
+                  <option value="cover" selected>画面いっぱい（cover）</option>
+                  <option value="contain">全体を表示（contain）</option>
+                </select>
+              </label>
+              <label class="f">動画の濃さ <span id="bgOpacityLabel">70%</span>
+                <input type="range" id="bgOpacity" min="20" max="100" value="70" step="5" />
+              </label>
+              <label class="f">暗さ（ノーツの見やすさ） <span id="bgDimLabel">45%</span>
+                <input type="range" id="bgDim" min="0" max="85" value="45" step="5" />
+              </label>
+              <label class="f">音
+                <select id="bgSound">
+                  <option value="mute" selected>ミュート</option>
+                  <option value="on">音あり</option>
+                </select>
+              </label>
+              <button class="btn" id="bgClearBtn" type="button" disabled>背景を消す</button>
+            </div>
+            <p class="small" style="margin:6px 0 0">ファイルは端末内だけで再生されます（外部送信なし）。YouTubeは埋め込みプレーヤーでループ再生します。プレイ中も動画は流れ続けます。<a id="bgYtLink" href="#" target="_blank" rel="noopener" hidden style="margin-left:8px;font-weight:700">YouTubeで開く</a></p>
+          </div>
+        </div>
+
+        <div class="stage" id="stageEl">
+          <div class="bg-media" id="bgMedia" hidden>
+            <video id="bgVideo" loop muted playsinline preload="auto"></video>
+            <iframe id="bgFrame" title="背景動画" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" hidden></iframe>
+          </div>
+          <canvas id="game"></canvas>
+          <div class="hud">
+            <div class="top">
+              <div class="score"><small>SCORE</small><span id="hudScore">0</span></div>
+              <div class="auto-badge" id="hudAuto" hidden>AUTO</div>
+              <div class="songname" id="hudSong"></div>
+            </div>
+          </div>
+          <div class="overlay" id="startOverlay">
+            <div class="big-msg">MIDI音ゲー</div>
+            <div class="note">上の「モード」で<b>AUTO</b>を選ぶと、操作なしで全ノーツが自動でPERFECT判定されるお手本プレイが見られます。結果の<b>総合判定はスコアだけで決まり、A・B・Cの3段階</b>です（A： 700,000点以上／B： 400,000点以上／C： それ未満）。判定タイミングは甘めで、GREATやGOODでもしっかりスコアが入ります。フィールドはプロセカと同じ<b>12ユニット制</b>で、奥から手前へ迫ってくる<b>3D表示</b>です（奥のノーツほど小さく・ゆっくり、手前ほど大きく速くなります）。ノーツには幅があります。操作はタップ／スワイプのみです（キーボードでは遊べません）。ノーツの真上をタップ。タッチはガイド線で区切られた<b>12ユニットの列がそれぞれ独立した判定</b>で、触れた列にかかっているノーツだけが取れます（指を滑らせれば列ごとに押し替わります）。黄色い<b>フリックノーツ</b>は、その方向へスワイプ。タップ音は本家プロセカと同じ<b>タンバリン</b>。長いノーツは尻尾まで押しっぱなし（タップしただけでは消えません）。帯が横に流れていく<b>スライドノーツ</b>は、押し続けながら帯に合わせて指も横へずらしてください（途中で向きが変わるものもあります）。まずは上の「▶ スタート」から。</div>
+          </div>
+          <div class="overlay" id="pauseOverlay" hidden>
+            <div class="big-msg">一時停止中</div>
+            <div class="row">
+              <button class="btn primary" id="resumeBtn">▶ つづける</button>
+              <button class="btn" id="quitBtn2">やめる</button>
+            </div>
+          </div>
+          <div class="overlay" id="resultOverlay" hidden>
+            <div class="rank" id="resRank">A</div>
+            <div class="big-msg" id="resTitle">FULL COMBO!</div>
+            <div class="note" id="resNote">総合判定はスコアのみで決まります（A： 700,000点以上 ／ B： 400,000点以上 ／ C： 400,000点未満）</div>
+            <div class="result-grid">
+              <span>SCORE</span><b id="resScore">0</b>
+              <span>MAX COMBO</span><b id="resCombo">0</b>
+              <span>PERFECT</span><b id="resPerfect">0</b>
+              <span>GREAT</span><b id="resGreat">0</b>
+              <span>GOOD</span><b id="resGood">0</b>
+              <span>BAD</span><b id="resBad">0</b>
+              <span>MISS</span><b id="resMiss">0</b>
+              <span>精度</span><b id="resAcc">0%</b>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="retryBtn">↻ もう一度</button>
+              <button class="btn" id="closeResultBtn">閉じる</button>
+            </div>
+          </div>
+        </div>
+        <div class="keys-help" id="keyHelp"></div>
+      </section>
+
+      <!-- ================= CONVERTER ================= -->
+      <section id="convert">
+        <h2>MIDI・音声 → 譜面変換 <span class="sub">MIDIファイルや音声ファイルから、そのまま遊べる譜面を作ります</span></h2>
+        <div class="conv-grid">
+          <div class="drop" id="dropZone">
+            <strong>MIDIファイル（.mid / .midi）をここにドロップ</strong><br />
+            または下のボタンから選択<br />
+            <input type="file" id="midiFile" accept=".mid,.midi,audio/midi,audio/mid" aria-label="MIDIファイルを選ぶ" />
+            <div class="msg" id="midiMsg">変換はすべてこのページの中で行われます（ファイルは外部に送信されません）。</div>
+          </div>
+          <div class="drop" id="audioDropZone">
+            <strong>音声ファイル（.mp3 / .wav / .m4a / .ogg / .flac）をここにドロップ</strong><br />
+            または下のボタンから選択<br />
+            <input type="file" id="audioFile" accept=".mp3,.wav,.m4a,.ogg,.flac,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,audio/flac" aria-label="音声ファイルを選ぶ" />
+            <div class="msg" id="audioMsg">音の立ち上がりとテンポを解析して、自動で譜面を作ります。解析もこのページの中だけです（外部送信なし）。</div>
+          </div>
+        </div>
+
+        <div class="card" id="midiInfoCard" hidden style="margin-top:12px">
+          <div class="stat-grid">
+            <div class="stat"><div class="k">ファイル名</div><div class="v" id="stName" style="font-size:.95rem;word-break:break-all">–</div></div>
+            <div class="stat"><div class="k">長さ</div><div class="v" id="stDur">–</div></div>
+            <div class="stat"><div class="k">テンポ（目安）</div><div class="v" id="stBpm">–</div></div>
+            <div class="stat"><div class="k">総ノート数</div><div class="v" id="stNotes">–</div></div>
+            <div class="stat"><div class="k">トラック数</div><div class="v" id="stTracks">–</div></div>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <label class="f">譜面にするトラック
+              <select id="trackSelect"></select>
+            </label>
+            <label class="f">分割数（12ユニットを分割）
+              <select id="laneSelect">
+                <option value="4" selected>4分割（各3ユニット）</option>
+                <option value="6">6分割（各2ユニット）</option>
+              </select>
+            </label>
+            <label class="f">難しさ（ノーツの間引き）
+              <select id="diffSelect">
+                <option value="easy">かんたん（少なめ・同時押しなし）</option>
+                <option value="normal" selected>ふつう</option>
+                <option value="hard">むずかしい（原曲に忠実）</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <button class="btn primary" id="applyMidiBtn">この譜面で遊ぶ</button>
+            <button class="btn" id="downloadChartBtn">譜面JSONをダウンロード</button>
+            <span id="chartStat" style="font-size:.88rem;color:var(--ink-dim)"></span>
+          </div>
+        </div>
+
+        <div class="card" id="audioInfoCard" hidden style="margin-top:12px">
+          <div class="stat-grid">
+            <div class="stat"><div class="k">ファイル名</div><div class="v" id="auName" style="font-size:.95rem;word-break:break-all">–</div></div>
+            <div class="stat"><div class="k">長さ</div><div class="v" id="auDur">–</div></div>
+            <div class="stat"><div class="k">検出BPM</div><div class="v" id="auBpm">–</div></div>
+            <div class="stat"><div class="k">検出ノーツ数</div><div class="v" id="auNotes">–</div></div>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <label class="f">分割数（12ユニットを分割）
+              <select id="auLaneSelect">
+                <option value="4" selected>4分割（各3ユニット）</option>
+                <option value="6">6分割（各2ユニット）</option>
+              </select>
+            </label>
+            <label class="f">難しさ（ノーツの間引き）
+              <select id="auDiffSelect">
+                <option value="easy">かんたん（少なめ・同時押しなし）</option>
+                <option value="normal" selected>ふつう</option>
+                <option value="hard">むずかしい（原曲に忠実）</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <button class="btn primary" id="applyAudioBtn">この譜面で遊ぶ</button>
+            <button class="btn" id="downloadAudioChartBtn">譜面JSONをダウンロード</button>
+            <span id="audioChartStat" style="font-size:.88rem;color:var(--ink-dim)"></span>
+          </div>
+          <p class="small" style="margin:10px 0 0">音声解析の譜面は、音の立ち上がり（アタック）を検出してノーツにしています。レーンは音の高さで決まります（低い音＝左、高い音＝右）。プレイ中は読み込んだ音声そのものがBGMとして流れます。</p>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div class="row">
+            <div>
+              <strong>譜面JSONから遊ぶ</strong><br />
+              <span class="small" style="font-size:.88rem;color:var(--ink-dim)">ダウンロードした譜面JSONを読み込むと、その譜面で遊べます（音は付きません。ノーツだけの譜面です）。</span>
+            </div>
+          </div>
+          <div class="row">
+            <input type="file" id="chartFile" accept=".json,application/json" aria-label="譜面JSONを選ぶ" />
+            <span class="msg" id="chartMsg"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= HOWTO ================= -->
+      <section id="howto">
+        <h2>遊び方</h2>
+        <div class="card">
+          <ul class="howto">
+            <li>フィールドはプロセカと同じ<b>12ユニット制</b>で、奥行きのある<b>3D表示</b>です（奥のノーツは小さく、手前に来るほど大きく・速くなります。タップ判定は見た目の位置に合わせて逆算されるので、奥のノーツも見た目通りの場所で取れます）。ノーツには<b>幅（2〜4ユニット）</b>があり、音の高さに応じた位置に、<b>両端がフィールドのガイド線（ユニットの区切り）にぴったり合う</b>ように置かれます。ノーツが下の判定ラインに重なる瞬間に、ノーツの真上をタップします。タッチ判定は12ユニットの列ごとに独立していて、触れた列にかかっていないノーツは取れません。指を横に滑らせると、列が切り替わるたびにその列で押し直した扱いになります（ロングノーツは、ノーツにかかる列のどれかを押し続けていればOK）。</li>
+            <li>判定は <b>PERFECT / GREAT / GOOD / BAD / MISS</b> の5段階（プロセカ準拠）。BADとMISSでコンボが切れ、ライフが減ります。ライフが0になるとライブ失敗です。</li>
+            <li><b>AUTOモード:</b> プレイ画面上の「モード」でAUTOを選んでスタートすると、全ノーツ（ロング・スライド・フリック含む）が自動でPERFECT判定され、スコア1,000,000のお手本プレイになります。AUTO中はタップ入力は判定に使われません。</li>
+            <li><b>総合判定は A・B・C の3段階だけ</b>で、最終スコアのみで決まります。<b>A： 700,000点以上、B： 400,000点以上、C： 400,000点未満</b>。コンボや判定の内訳では変わりません。スコア計算は甘めで、GREATはPERFECTの85%、GOODは60%、BADでも30%入ります。判定タイミングの幅も広め（PERFECT ±0.07秒／GREAT ±0.13秒／GOOD ±0.185秒／BAD ±0.25秒）で、BAD・MISSでのライフ減少も半分に抑えてあります。</li>
+            <li>タップしたときの音は、本家プロセカと同じ<b>タンバリン</b>の音です。ロングを押し続けている間も、小さなタンバリンの刻みが鳴ります。</li>
+            <li>長いノーツ（ロング）は、頭を押してから尻尾が終わるまで<b>押しっぱなし</b>にしてください。<b>タップしただけでは消えません</b>。判定は尻尾の時点で、実際に押し続けていた長さで決まります。途中で離してもノーツは薄くなって残るので、終わる前に押し直せば続けられます（離している間はカウントされません）。</li>
+            <li><b>スライドノーツ</b>は、帯が左右に流れていくロングノーツです。押しっぱなしにするだけでなく、<b>帯の今の位置に合わせて指も横にずらし続けて</b>ください。左へ流れるもの・右へ流れるもの・途中で向きが変わるものがあります。帯から外れている間は「離している」扱いになりますが、終わる前に帯の位置へ戻れば続けられます。</li>
+            <li><b>フリックノーツ（黄色・矢印つき）</b>はフレーズの終わりや強いアクセントの音に出ます。ノーツの上でその方向へスワイプすると判定されます。タップだけでは取れません。</li>
+            <li>譜面生成では、同じ音高が続いても同じ場所に固めず位置を左右に振るので、<b>同じ場所の連打は原則3連打以上出ません</b>。和音や強い拍では2個同時押しも適度に入ります。</li>
+            <li>MIDI変換では、デフォルトで<b>主旋律のラインだけを自動抽出</b>して譜面にします。メロディが休符の区間は譜面も休符になり、伴奏の音が混ざることはありません。ノーツ位置は音の高さの順序（低い音＝左、高い音＝右）を保ちながら、曲全体の音の分布に合わせてユニットの区切り（ガイド線）に合う位置へ割り当てるので、端だけに偏らずフィールド全体に散らばります。</li>
+            <li>ドラムトラック（チャンネル10）は対象から自動で外れます。BGMは常時、全トラック（ドラム除く）の音が流れます。譜面だけ伴奏側にしたいときはトラックを個別に選んでください。</li>
+            <li><b>音声ファイル変換:</b> MP3などの音声ファイルを選ぶと、音の立ち上がりとテンポを解析して自動で譜面を作ります。プレイ中は、その音声ファイル自体がBGMとして流れます（シンセ音源の代わり）。</li>
+            <li><b>背景動画:</b> プレイ画面上の「背景動画」から、好きな動画ファイルを選ぶか、動画URL／YouTube URLを貼るとゲーム画面の後ろに流れます。濃さと暗さはスライダーで調整でき、ノーツが見えにくいときは暗さを上げてください。</li>
+            <li>Escキーでも一時停止できます。</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      "use strict";
+      /* ============================================================
+         MIDI parser (Standard MIDI File, format 0/1)
+         ============================================================ */
+      function parseMIDI(buf) {
+        const dv = new DataView(buf);
+        let pos = 0;
+        const u8 = () => dv.getUint8(pos++);
+        const u16 = () => { const v = dv.getUint16(pos); pos += 2; return v; };
+        const u32 = () => { const v = dv.getUint32(pos); pos += 4; return v; };
+        const str = (n) => { let s = ""; for (let i = 0; i < n; i++) s += String.fromCharCode(u8()); return s; };
+        const vlq = () => { let v = 0; for (;;) { const b = u8(); v = (v << 7) | (b & 0x7f); if (!(b & 0x80)) return v; } };
+
+        if (str(4) !== "MThd") throw new Error("MIDIファイルではありません（MThdが見つかりません）");
+        const headerLen = u32();
+        const format = u16();
+        const nTracks = u16();
+        const division = u16();
+        pos += headerLen - 6;
+        if (division & 0x8000) throw new Error("SMPTE形式のMIDIには未対応です");
+        const tpq = division;
+
+        const tempos = [{ tick: 0, us: 500000 }];
+        const tracks = [];
+
+        for (let t = 0; t < nTracks; t++) {
+          if (pos + 8 > buf.byteLength || str(4) !== "MTrk") break;
+          const len = u32();
+          const end = pos + len;
+          let tick = 0, running = 0, name = "";
+          const active = new Map(); // key ch*128+pitch -> {start, vel}
+          const notes = [];
+          while (pos < end) {
+            tick += vlq();
+            let status = u8();
+            if (status < 0x80) { status = running; pos--; }
+            else if (status < 0xf0) running = status;
+            if (status === 0xff) {
+              const type = u8(); const mlen = vlq();
+              if (type === 0x51 && mlen === 3) {
+                const us = (dv.getUint8(pos) << 16) | (dv.getUint8(pos + 1) << 8) | dv.getUint8(pos + 2);
+                tempos.push({ tick, us });
+              } else if (type === 0x03) {
+                let s = ""; for (let i = 0; i < mlen; i++) s += String.fromCharCode(dv.getUint8(pos + i));
+                if (!name) name = s;
+              }
+              pos += mlen;
+            } else if (status === 0xf0 || status === 0xf7) {
+              pos += vlq();
+            } else {
+              const kind = status & 0xf0, ch = status & 0x0f;
+              const d1 = u8();
+              const d2 = (kind === 0xc0 || kind === 0xd0) ? 0 : u8();
+              if (kind === 0x90 && d2 > 0) {
+                // stack: the same pitch may be re-struck before its note-off
+                const key = ch * 128 + d1;
+                if (!active.has(key)) active.set(key, []);
+                active.get(key).push({ start: tick, vel: d2 });
+              } else if (kind === 0x80 || (kind === 0x90 && d2 === 0)) {
+                const key = ch * 128 + d1;
+                const arr = active.get(key);
+                if (arr && arr.length) {
+                  const a = arr.shift();
+                  notes.push({ pitch: d1, start: a.start, end: Math.max(tick, a.start + 1), vel: a.vel, ch });
+                  if (!arr.length) active.delete(key);
+                }
+              }
+            }
+          }
+          pos = end;
+          tracks.push({ name, notes });
+        }
+        tempos.sort((a, b) => a.tick - b.tick);
+
+        function tickToSec(tick) {
+          let sec = 0, lastTick = 0, lastUs = 500000;
+          for (const tp of tempos) {
+            if (tp.tick > tick) break;
+            sec += ((tp.tick - lastTick) * lastUs) / 1e6 / tpq;
+            lastTick = tp.tick; lastUs = tp.us;
+          }
+          sec += ((tick - lastTick) * lastUs) / 1e6 / tpq;
+          return sec;
+        }
+        let maxTick = 0;
+        for (const tr of tracks) for (const n of tr.notes) if (n.end > maxTick) maxTick = n.end;
+        return { format, tpq, tracks, tempos, tickToSec, duration: tickToSec(maxTick) };
+      }
+
+      /* ============================================================
+         Chart builder: MIDI notes -> lanes
+         ============================================================ */
+      /* Melody extraction: follow the melody LINE, not just the highest
+         note at each moment. A plain skyline leaks accompaniment into the
+         chart wherever the melody rests, because there the accompaniment
+         is the highest thing sounding. So first run a skyline over all
+         non-drum tracks and find which source (track + channel) carries
+         the main line; then re-run the skyline using only the melody
+         source(s). While the melody source is silent, the line stays
+         silent too: rests in the melody remain rests in the chart and
+         accompaniment never fills them. Returns tick-domain notes. */
+      function extractMelody(parsed) {
+        const all = [];
+        parsed.tracks.forEach((tr, ti) => {
+          for (const n of tr.notes) {
+            if (n.ch !== 9) all.push({ pitch: n.pitch, start: n.start, end: n.end, vel: n.vel, ch: n.ch, src: ti * 16 + n.ch });
+          }
+        });
+        if (!all.length) return [];
+        const skyline = (pool) => {
+          const sorted = pool.slice().sort((a, b) => a.start - b.start || b.pitch - a.pitch);
+          const mel = [];
+          let cur = null;
+          for (const n of sorted) {
+            if (!cur || n.start >= cur.end) {
+              cur = { pitch: n.pitch, start: n.start, end: n.end, vel: n.vel, ch: n.ch, src: n.src };
+              mel.push(cur);
+            } else if (n.pitch > cur.pitch && n.start > cur.start) {
+              cur.end = n.start; // a higher line takes over: truncate current
+              cur = { pitch: n.pitch, start: n.start, end: n.end, vel: n.vel, ch: n.ch, src: n.src };
+              mel.push(cur);
+            }
+          }
+          return mel;
+        };
+        const totalDur = (arr) => arr.reduce((a, m) => a + Math.max(0, m.end - m.start), 0);
+        const weightedMedianPitch = (segs) => {
+          const s = segs.slice().sort((a, b) => a.pitch - b.pitch);
+          const half = totalDur(s) / 2;
+          let acc = 0;
+          for (const m of s) { acc += Math.max(0, m.end - m.start); if (acc >= half) return m.pitch; }
+          return s.length ? s[s.length - 1].pitch : 0;
+        };
+        const full = skyline(all);
+        if (!full.length) return [];
+        // How much of the skyline does each source carry, and how high
+        // does it sit? The melody source carries a large share of the
+        // line AND sits in the top register; accompaniment that only
+        // peeks through during melody rests has a small share.
+        const durBySrc = new Map(), segsBySrc = new Map();
+        for (const m of full) {
+          durBySrc.set(m.src, (durBySrc.get(m.src) || 0) + Math.max(0, m.end - m.start));
+          if (!segsBySrc.has(m.src)) segsBySrc.set(m.src, []);
+          segsBySrc.get(m.src).push(m);
+        }
+        let maxDur = 0;
+        for (const d of durBySrc.values()) if (d > maxDur) maxDur = d;
+        // melody source: among the sources carrying a substantial share
+        // of the line, the one sitting highest is the main melody
+        let topSrc = -1, topDur = 0, topMed = -1;
+        for (const [s, d] of durBySrc) {
+          if (d < maxDur * 0.4) continue;
+          const med = weightedMedianPitch(segsBySrc.get(s));
+          if (med > topMed || (med === topMed && d > topDur)) { topSrc = s; topDur = d; topMed = med; }
+        }
+        if (topSrc < 0) { topSrc = full[0].src; topDur = durBySrc.get(topSrc) || 0; topMed = weightedMedianPitch(segsBySrc.get(topSrc) || full); }
+        // Melody source set: the main source, plus any other source that
+        // carries a comparable share of the line in a similar register —
+        // a melody split across tracks/channels still counts as one line.
+        const srcSet = new Set([topSrc]);
+        for (const [s, d] of durBySrc) {
+          if (s === topSrc || srcSet.size >= 3) continue;
+          if (d >= topDur * 0.4 && weightedMedianPitch(segsBySrc.get(s)) >= topMed - 12) srcSet.add(s);
+        }
+        const line = skyline(all.filter(n => srcSet.has(n.src)));
+        // Safety net: if restricting to the melody sources loses most of
+        // the line (unusual file layout), keep the plain skyline.
+        const chosen = totalDur(line) >= totalDur(full) * 0.5 ? line : full;
+        return chosen.map(m => ({ pitch: m.pitch, start: m.start, end: m.end, vel: m.vel, ch: m.ch }));
+      }
+
+      const DIFF = {
+        easy:   { minGap: 0.22, laneGap: 0.20, maxChord: 1, holds: false },
+        normal: { minGap: 0,    laneGap: 0.08, maxChord: 2, holds: true },
+        hard:   { minGap: 0,    laneGap: 0.05, maxChord: 4, holds: true },
+      };
+      /* Shared chart builder: pitch -> 12-unit position/width (whole
+         units, edges on the guide lines),
+         chord cap, same-spot spacing, anti-repetition swing, accent
+         chords and flick conversion. Input: seconds-domain notes
+         [{t, end, pitch, vel}] sorted by (t, pitch desc). Used by both
+         the MIDI path and the audio-analysis path. */
+      function thinNotes(raw, zones, rule) {
+        /* ---- 12-unit field (Proseka layout) -------------------------
+           Notes are no longer snapped to 4/6 discrete lanes. Each note
+           gets a position x and a width w in units (field = 12 units,
+           tap width 2–4), snapped to whole units so the note's edges
+           land exactly on the field's guide lines. The centre follows
+           the pitch distribution (rank-based, so notes spread over the
+           whole field and pitch order is preserved), and an
+           anti-repetition pass keeps the same spot from being hammered:
+           whenever a note would land within 1 unit of the previous
+           note's centre, it is swung left/right, so 3+ hits at the
+           same position in a row essentially never happen. Strong
+           accents gain a second simultaneous note, and phrase ends /
+           strong accents become directional flick notes. Used by both
+           the MIDI path and the audio-analysis path. Input: seconds-
+           domain notes [{t, end, pitch, vel}] sorted by (t, pitch desc).
+           Output: [{t, x, w, pitch, tail, type, dir}] sorted by t. */
+        const FIELD = 12;
+        const counts = new Map();
+        for (const n of raw) counts.set(n.pitch, (counts.get(n.pitch) || 0) + 1);
+        const pitches = Array.from(counts.keys()).sort((a, b) => a - b);
+        const total = raw.length || 1;
+        const centreOf = new Map();
+        let cum = 0;
+        for (const p of pitches) {
+          const c = counts.get(p);
+          const mid = (cum + c / 2) / total; // centre of this pitch's share
+          centreOf.set(p, 1.2 + mid * (FIELD - 2.4));
+          cum += c;
+        }
+        const vels = raw.map(n => n.vel || 90).slice().sort((a, b) => a - b);
+        const velAt = (q) => vels.length ? vels[Math.min(vels.length - 1, Math.floor(q * vels.length))] : 90;
+        const vel75 = velAt(0.75), vel90 = velAt(0.9);
+        const widthOf = (n, i) => {
+          let w = 2;
+          if ((n.end - n.t) >= 0.28) w = 3;
+          if ((n.vel || 90) > vel75) w += 1; // louder = wider (only when velocities actually vary)
+          if ((n.pitch * 31 + i * 17) % 5 === 0) w += 1; // gentle deterministic variety
+          return Math.max(2, Math.min(4, w));
+        };
+        const kept = [];
+        const unitLast = new Array(FIELD).fill(-Infinity); // last hit time per unit column
+        let lastKeptT = -Infinity, i = 0;
+        let prevCentre = null, wiggleDir = 1, srcIdx = 0;
+        const unitsFree = (x, w, t) => {
+          const a = Math.floor(x), b = Math.min(FIELD - 1, Math.ceil(x + w) - 1);
+          for (let u = a; u <= b; u++) if (t - unitLast[u] < rule.laneGap) return false;
+          return true;
+        };
+        const markUnits = (x, w, t) => {
+          const a = Math.floor(x), b = Math.min(FIELD - 1, Math.ceil(x + w) - 1);
+          for (let u = a; u <= b; u++) unitLast[u] = t;
+        };
+        while (i < raw.length) {
+          const t = raw[i].t;
+          const group = [];
+          while (i < raw.length && raw[i].t - t < 0.03) { group.push(raw[i]); i++; }
+          if (rule.minGap && t - lastKeptT < rule.minGap && kept.length) { srcIdx += group.length; continue; } // かんたん only
+          const placedHere = [];
+          let added = 0;
+          for (const n of group) {
+            if (added >= rule.maxChord) break;
+            const w = widthOf(n, srcIdx++);
+            let centre = centreOf.get(n.pitch);
+            // anti-repetition: same spot as the previous note -> swing away
+            let shift = 0;
+            if (prevCentre !== null && Math.abs(centre - prevCentre) < 1.0) {
+              shift = wiggleDir * 2.0;
+              wiggleDir *= -1;
+            }
+            // Snap to the unit grid: a note's edges must sit exactly on
+            // the field's guide lines (integer unit boundaries), like
+            // Proseka. Try the snapped position nearest the pitch
+            // centre first, then widen the search in whole-unit steps.
+            const baseX = Math.round(centre + shift - w / 2);
+            const offs = [0];
+            for (let d = 1; d <= FIELD; d++) { offs.push(d); offs.push(-d); }
+            let x = -1;
+            const tried = new Set();
+            for (const o of offs) {
+              const cand = Math.max(0, Math.min(FIELD - w, baseX + o));
+              if (tried.has(cand)) continue;
+              tried.add(cand);
+              let overlap = false;
+              for (const p of placedHere) { if (cand < p.x + p.w - 0.05 && cand + w > p.x + 0.05) { overlap = true; break; } }
+              if (overlap) continue;
+              if (!unitsFree(cand, w, t)) continue;
+              x = cand; break;
+            }
+            if (x < 0) continue;
+            const dur = n.end - n.t;
+            const isHold = rule.holds && dur >= 0.45;
+            const note = { t, x, w, pitch: n.pitch, vel: n.vel || 90, tail: isHold ? n.end : 0, type: "tap", dir: null };
+            kept.push(note); placedHere.push(note);
+            markUnits(x, w, t);
+            added++;
+            if (added === 1) prevCentre = x + w / 2; // repetition is judged on the main line
+          }
+          if (added) lastKeptT = t;
+        }
+        kept.sort((a, b) => a.t - b.t);
+        // avoid a hold tail running into the next note that overlaps it
+        for (let k = 0; k < kept.length; k++) {
+          const n = kept[k];
+          if (!n.tail) continue;
+          for (let j = k + 1; j < kept.length; j++) {
+            if (kept[j].x < n.x + n.w && kept[j].x + kept[j].w > n.x) {
+              if (kept[j].t - 0.05 < n.tail) n.tail = Math.max(n.t + 0.2, kept[j].t - 0.05);
+              break;
+            }
+          }
+          if (n.tail - n.t < 0.3) n.tail = 0;
+        }
+        // ---- slide notes: some long holds travel sideways while held ----
+        // The band slides left/right across the field (and some change
+        // direction midway), so the player must keep holding AND follow
+        // the band sideways — Proseka-style slide notes. The path is a
+        // list of {t, x} waypoints; x is interpolated between them.
+        {
+          let lastSlideT = -Infinity;
+          for (const n of kept) {
+            if (!n.tail || n.type !== "tap") continue;
+            const dur = n.tail - n.t;
+            if (dur < 0.9) continue;
+            if (n.t - lastSlideT < 2.2) continue;
+            const seed = Math.abs(Math.sin(n.pitch * 12.9898 + n.t * 3.7));
+            const dirS = Math.floor(seed * 997) % 2 === 0 ? 1 : -1;
+            const dist = 2 + (Math.floor(seed * 89) % 3); // 2–4 units
+            let xe = Math.max(0, Math.min(FIELD - n.w, n.x + dirS * dist));
+            if (Math.abs(xe - n.x) < 2) xe = Math.max(0, Math.min(FIELD - n.w, n.x - dirS * dist));
+            if (Math.abs(xe - n.x) < 2) continue;
+            const path = [{ t: n.t, x: n.x }];
+            if (dur >= 1.5 && Math.floor(seed * 541) % 2 === 0) {
+              // direction change midway: out one way, back the other
+              const xm = Math.max(0, Math.min(FIELD - n.w, n.x - dirS * Math.max(1, Math.floor(dist / 2))));
+              if (Math.abs(xm - n.x) >= 1 && Math.abs(xe - xm) >= 1) path.push({ t: n.t + dur * 0.5, x: xm });
+            }
+            path.push({ t: n.tail, x: xe });
+            n.path = path;
+            lastSlideT = n.t;
+          }
+        }
+        // ---- flick notes: phrase ends and strong accents ----
+        {
+          const maxFlick = Math.floor(kept.length * (rule.minGap ? 0.06 : 0.12));
+          let flicks = 0, lastFlickT = -Infinity;
+          for (let k = 0; k < kept.length && flicks < maxFlick; k++) {
+            const n = kept[k];
+            if (n.chord || n.tail || n.type !== "tap") continue;
+            if (n.t - lastFlickT < 1.0) continue;
+            if (kept.some(m => m !== n && Math.abs(m.t - n.t) < 0.03)) continue; // not on simultaneous notes
+            let nextT = Infinity;
+            for (let j = k + 1; j < kept.length; j++) { if (kept[j].t > n.t + 0.03) { nextT = kept[j].t; break; } }
+            const phraseEnd = nextT === Infinity || nextT - n.t >= 0.75;
+            const accent = vel90 > vel75 && n.vel >= vel90;
+            if (!phraseEnd && !accent) continue;
+            const c = n.x + n.w / 2;
+            n.type = "flick";
+            n.dir = c < 4.5 ? "right" : c > 7.5 ? "left" : (flicks % 2 ? "left" : "right");
+            flicks++; lastFlickT = n.t;
+          }
+        }
+        // ---- simultaneous notes on accents (2-key chords) ----
+        if (rule.maxChord >= 2 && kept.length >= 8) {
+          const partners = [];
+          let lastChordT = -Infinity;
+          const cap = Math.floor(kept.length * 0.18);
+          for (const n of kept) {
+            if (partners.length >= cap) break;
+            if (n.tail || n.type !== "tap") continue;
+            if (n.t - lastChordT < 1.3) continue;
+            const accent = n.vel > vel75 || n.t - lastChordT >= 2.4;
+            if (!accent) continue;
+            // no partner when another note already sounds at this time
+            if (kept.some(m => m !== n && Math.abs(m.t - n.t) < 0.03)) continue;
+            const c = n.x + n.w / 2;
+            let pc = FIELD - c; // mirror across the field
+            if (Math.abs(pc - c) < 3.4) pc = c < FIELD / 2 ? c + 4.4 : c - 4.4;
+            const pw = partners.length % 2 ? 2 : 3;
+            const px = Math.max(0, Math.min(FIELD - pw, Math.round(pc - pw / 2)));
+            if (px < n.x + n.w - 0.05 && px + pw > n.x + 0.05) continue; // overlaps the main note
+            partners.push({ t: n.t, x: px, w: pw, pitch: n.pitch, vel: n.vel, tail: 0, type: "tap", dir: null, chord: true });
+            lastChordT = n.t;
+          }
+          for (const p of partners) kept.push(p);
+          kept.sort((a, b) => a.t - b.t);
+        }
+        return kept;
+      }
+
+      function buildChart(parsed, srcNotes, opts) {
+        const lanes = opts.lanes, rule = DIFF[opts.diff];
+        const toSec = (n) => ({ t: parsed.tickToSec(n.start), end: parsed.tickToSec(n.end), pitch: n.pitch, vel: n.vel });
+        const raw = srcNotes
+          .filter(n => n.ch !== 9) // drop drums (channel 10)
+          .map(toSec)
+          .sort((a, b) => a.t - b.t || b.pitch - a.pitch || b.vel - a.vel);
+        if (!raw.length) return null;
+        // BGM audio: every non-drum note in the whole file, so the full song
+        // (accompaniment included) plays while the chart follows the melody.
+        const rawAll = parsed.tracks.flatMap(tr => tr.notes)
+          .filter(n => n.ch !== 9)
+          .map(toSec)
+          .sort((a, b) => a.t - b.t);
+        const kept = thinNotes(raw, lanes, rule);
+        if (!kept.length) return null;
+        const lead = 1.2;
+        // align on the song's first sound (any track) so chart and BGM stay in sync
+        const t0 = rawAll.length ? rawAll[0].t : kept[0].t;
+        const shift = lead - t0;
+        const notes = kept.map(n => ({ t: n.t + shift, x: n.x, w: n.w, pitch: n.pitch, tail: n.tail ? n.tail + shift : 0, type: n.type || "tap", dir: n.dir || null, path: n.path ? n.path.map(p => ({ t: p.t + shift, x: p.x })) : null }));
+        const audio = rawAll.map(n => ({ t: n.t + shift, end: n.end + shift, pitch: n.pitch, vel: n.vel }));
+        const duration = Math.max(parsed.duration + shift, notes[notes.length - 1].t + 1);
+        return { notes, audio, duration, lanes };
+      }
+
+      /* ============================================================
+         Demo song (original, generated in code)
+         ============================================================ */
+      function buildDemo() {
+        const BPM = 128, beat = 60 / BPM;
+        // [startBeat, pitch, lenBeats] — 8 bars, A minor melody
+        const phrase = [
+          [0, 69, 1], [1, 72, 1], [2, 76, 2],
+          [4, 74, 1], [5, 72, 1], [6, 69, 2],
+          [8, 65, 1], [9, 69, 1], [10, 72, 2],
+          [12, 71, 1], [13, 69, 1], [14, 67, 2],
+          [16, 69, 1], [17, 72, 1], [18, 76, 1], [19, 81, 1],
+          [20, 79, 1], [21, 76, 1], [22, 74, 2],
+          [24, 72, 1], [25, 74, 1], [26, 76, 2],
+          [28, 69, 4],
+        ];
+        const chords = [ // root, [chord tones]
+          { root: 45, tones: [57, 60, 64] }, // Am
+          { root: 41, tones: [53, 57, 60] }, // F
+          { root: 48, tones: [55, 60, 64] }, // C
+          { root: 43, tones: [55, 59, 62] }, // G
+        ];
+        const lead = 1.2;
+        const mel = [], audio = [];
+        for (let rep = 0; rep < 2; rep++) {
+          const off = rep * 32;
+          for (const [b, p, l] of phrase) {
+            const t = lead + (off + b) * beat;
+            mel.push({ t, end: t + l * beat * 0.92, pitch: p, vel: 100 });
+            audio.push({ t, end: t + l * beat * 0.92, pitch: p, vel: 104 });
+          }
+          for (let bar = 0; bar < 8; bar++) {
+            const c = chords[bar % 4], bt = lead + (off + bar * 4) * beat;
+            for (const tp of c.tones) audio.push({ t: bt, end: bt + 4 * beat * 0.95, pitch: tp, vel: 40 });
+            for (let e = 0; e < 8; e++) audio.push({ t: bt + e * beat / 2, end: bt + e * beat / 2 + beat * 0.3, pitch: c.root, vel: e % 2 ? 46 : 62 });
+            for (let e = 0; e < 8; e++) audio.push({ t: bt + e * beat / 2, end: bt + e * beat / 2 + beat * 0.22, pitch: c.tones[e % 3] + 12, vel: 30 });
+          }
+        }
+        // chart from melody: 12-unit field, position by pitch snapped to
+        // whole units (edges on the guide lines), width 3, same-spot
+        // swing, phrase-end flicks, opening chords
+        let minP = 127, maxP = 0;
+        for (const n of mel) { minP = Math.min(minP, n.pitch); maxP = Math.max(maxP, n.pitch); }
+        const span = Math.max(1, maxP - minP);
+        const notes = [];
+        let prevC = null, wig = 1, longIdx = 0;
+        mel.forEach((n, idx) => {
+          const w = 3;
+          let c = 1.8 + ((n.pitch - minP) / span) * 8.4;
+          if (prevC !== null && Math.abs(c - prevC) < 1.0) { c += wig * 2.0; wig *= -1; }
+          c = Math.max(w / 2, Math.min(12 - w / 2, c));
+          const xi = Math.max(0, Math.min(12 - w, Math.round(c - w / 2)));
+          const placedC = xi + w / 2;
+          prevC = placedC;
+          const dur = n.end - n.t;
+          const note = { t: n.t, pitch: n.pitch, x: xi, w, tail: 0, type: "tap", dir: null };
+          if (dur >= 0.8) {
+            longIdx++;
+            if (longIdx % 2 === 0 && dur < 1.6) { note.type = "flick"; note.dir = placedC < 6 ? "right" : "left"; }
+            else {
+              note.tail = n.end;
+              // every third long note (and every phrase-final long
+              // note) is a slide: the band travels sideways while held;
+              // the longest ones also bend back the other way midway
+              if (longIdx % 3 === 0 || dur >= 1.6) {
+                const dirS = placedC < 6 ? 1 : -1;
+                const xe = Math.max(0, Math.min(12 - w, xi + dirS * 3));
+                if (Math.abs(xe - xi) >= 2) {
+                  note.path = [{ t: n.t, x: xi }];
+                  if (longIdx % 6 === 0 || dur >= 1.6) {
+                    const xm = Math.max(0, Math.min(12 - w, xi - dirS * 2));
+                    if (Math.abs(xm - xi) >= 1 && Math.abs(xe - xm) >= 1) note.path.push({ t: n.t + dur * 0.5, x: xm });
+                  }
+                  note.path.push({ t: n.end, x: xe });
+                }
+              }
+            }
+          }
+          notes.push(note);
+          // chord partner on each repetition's opening note
+          if (idx === 0 || n.t === lead + 32 * beat) {
+            const pc = 12 - placedC;
+            notes.push({ t: n.t, pitch: n.pitch, x: Math.max(0, Math.min(10, Math.round(pc - 1))), w: 2, tail: 0, type: "tap", dir: null });
+          }
+        });
+        notes.sort((a, b) => a.t - b.t);
+        const duration = lead + 64 * beat + 1.5;
+        return { title: "あざらしブルー（デモ曲）", notes, audio, duration, lanes: 4 };
+      }
+
+      /* ============================================================
+         Audio: tiny synth on WebAudio
+         ============================================================ */
+      let AC = null, master = null;
+      function ensureAudio() {
+        if (!AC) {
+          AC = new (window.AudioContext || window.webkitAudioContext)();
+          master = AC.createGain();
+          master.gain.value = parseFloat(document.getElementById("volSelect").value);
+          master.connect(AC.destination);
+        }
+        if (AC.state === "suspended") AC.resume();
+      }
+      function playTone(pitch, t, dur, vel) {
+        const freq = 440 * Math.pow(2, (pitch - 69) / 12);
+        const o = AC.createOscillator(), o2 = AC.createOscillator(), g = AC.createGain();
+        o.type = "triangle"; o.frequency.value = freq;
+        o2.type = "sine"; o2.frequency.value = freq * 2;
+        const peak = Math.min(0.34, (vel / 127) * 0.4);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(peak, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.001, peak * 0.35), t + Math.max(0.06, dur * 0.6));
+        g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.1, dur));
+        const g2 = AC.createGain(); g2.gain.value = 0.25;
+        o.connect(g); o2.connect(g2); g2.connect(g); g.connect(master);
+        o.start(t); o2.start(t); o.stop(t + Math.max(0.12, dur) + 0.05); o2.stop(t + Math.max(0.12, dur) + 0.05);
+      }
+      let noiseBuf = null;
+      function getNoiseBuf() {
+        if (!noiseBuf) {
+          noiseBuf = AC.createBuffer(1, Math.floor(AC.sampleRate * 0.35), AC.sampleRate);
+          const d = noiseBuf.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        return noiseBuf;
+      }
+      /* Tap SE, Proseka-style: a tambourine "shan!" — a stack of high
+         metallic jingle partials with staggered micro-decays over a
+         short high-passed noise snap, plus a faint skin thump. */
+      function tambourineHit(t, vol) {
+        const base = 5600 + Math.random() * 500;
+        const partials = [1, 1.34, 1.67, 2.13, 2.71];
+        partials.forEach((r, i) => {
+          const o = AC.createOscillator(), g = AC.createGain();
+          o.type = "sine";
+          o.frequency.value = base * r * (0.98 + Math.random() * 0.04);
+          const peak = (0.11 / (i + 1)) * vol;
+          const st = t + i * 0.006;
+          g.gain.setValueAtTime(0, st);
+          g.gain.linearRampToValueAtTime(peak, st + 0.003);
+          g.gain.exponentialRampToValueAtTime(0.0008, st + 0.07 + i * 0.012);
+          o.connect(g); g.connect(master);
+          o.start(st); o.stop(st + 0.16);
+        });
+        const src = AC.createBufferSource(); src.buffer = getNoiseBuf();
+        const hp = AC.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 4500;
+        const bp = AC.createBiquadFilter(); bp.type = "peaking"; bp.frequency.value = 8200; bp.Q.value = 0.8; bp.gain.value = 6;
+        const ng = AC.createGain();
+        ng.gain.setValueAtTime(0.30 * vol, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        src.connect(hp); hp.connect(bp); bp.connect(ng); ng.connect(master);
+        src.start(t, Math.random() * 0.2); src.stop(t + 0.16);
+        const o = AC.createOscillator(), g = AC.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(340, t);
+        o.frequency.exponentialRampToValueAtTime(150, t + 0.04);
+        g.gain.setValueAtTime(0.07 * vol, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        o.connect(g); g.connect(master);
+        o.start(t); o.stop(t + 0.06);
+      }
+      function playTap() {
+        if (!AC) return;
+        tambourineHit(AC.currentTime, 1);
+      }
+      function playFlick() {
+        if (!AC) return;
+        const t = AC.currentTime;
+        tambourineHit(t, 0.75);
+        tambourineHit(t + 0.055, 0.5); // second shake as the flick sweeps through
+      }
+      function playHoldTick() {
+        if (!AC) return;
+        const t = AC.currentTime;
+        const src = AC.createBufferSource(); src.buffer = getNoiseBuf();
+        const hp = AC.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 6000;
+        const g = AC.createGain();
+        g.gain.setValueAtTime(0.05, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        src.connect(hp); hp.connect(g); g.connect(master);
+        src.start(t, Math.random() * 0.2); src.stop(t + 0.06);
+      }
+
+      /* ============================================================
+         Game engine
+         ============================================================ */
+      const LANE_COLORS = ["#38bdf8", "#34d399", "#fbbf24", "#fb7185", "#a78bfa", "#f472b6"];
+      const KEYMAPS = { 4: ["d", "f", "j", "k"], 6: ["s", "d", "f", "j", "k", "l"] };
+      const WIN = { perfect: 0.07, great: 0.13, good: 0.185, bad: 0.25 };
+
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      let viewW = 0, viewH = 0, dpr = 1;
+      function fitCanvas() {
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        viewW = canvas.clientWidth; viewH = canvas.clientHeight;
+        canvas.width = Math.round(viewW * dpr); canvas.height = Math.round(viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", fitCanvas);
+
+      const songs = { demo: buildDemo() };
+      let currentKey = "demo";
+
+      const G = {
+        playing: false, paused: false, auto: false,
+        chart: null, notes: [], startAt: 0, schedTimer: null, audioIdx: 0,
+        score: 0, combo: 0, maxCombo: 0, life: 1000,
+        bufSrc: null,
+        counts: { perfect: 0, great: 0, good: 0, bad: 0, miss: 0 },
+        judgeText: "", judgeColor: "#fff", judgeAt: 0,
+        laneFlash: [], laneHeld: [],
+        unitFlash: new Array(12).fill(0), unitPressAt: new Array(12).fill(-9), unitHeldCount: new Array(12).fill(0),
+        arrowAt: { left: -9, right: -9, up: -9 }, zonePressAt: [],
+        raf: 0, lastComboShown: 0, fx: [], lastDrawT: null,
+      };
+      const FIELD_UNITS = 12;
+      /* Hit glow: light beam + expanding ring + sparks at the
+         judgement line, spawned on every successful hit (and a small
+         pulse on any tap). Positions are in field units; draw()
+         converts them through the same 3D projection as the notes. */
+      const JUDGE_COLORS = { perfect: "#ffd94d", great: "#ff6ec7", good: "#4ade80", bad: "#9d8cff", miss: "#8fa6b5" };
+      function spawnGlow(xU, wU, color, power) {
+        if (!G.playing) return;
+        G.fx.push({ type: "beam", x: xU, w: wU, age: 0, life: 0.32, color: color });
+        G.fx.push({ type: "ring", x: xU + wU / 2, w: wU, age: 0, life: 0.4, color: color });
+        const n = Math.max(4, Math.round(12 * (power || 1)));
+        for (let i = 0; i < n; i++) {
+          G.fx.push({ type: "spark", x: xU + Math.random() * wU, y: 0, vx: (Math.random() - 0.5) * 1.4, vy: 150 + Math.random() * 260, age: 0, life: 0.4 + Math.random() * 0.45, size: 1.6 + Math.random() * 2.6, color: color });
+        }
+        if (G.fx.length > 300) G.fx.splice(0, G.fx.length - 300);
+      }
+      function noteOverlapsZone(n, zone, zones) {
+        const z0 = (zone * FIELD_UNITS) / zones, z1 = ((zone + 1) * FIELD_UNITS) / zones;
+        return n.x < z1 && n.x + n.w > z0;
+      }
+      // touch input is per unit column: a tap counts only for notes
+      // whose span actually covers the tapped unit (12 independent targets)
+      function noteCoversUnit(n, u) { return n.x <= u && u < n.x + n.w; }
+      // slide notes: the band's left edge at a given song time, linearly
+      // interpolated along the note's {t, x} waypoints (n.x elsewhere)
+      function slideXAt(n, time) {
+        if (!n.path || n.path.length < 2) return n.x;
+        const p = n.path;
+        if (time <= p[0].t) return p[0].x;
+        for (let i = 1; i < p.length; i++) {
+          if (time <= p[i].t) {
+            const a = p[i - 1], b = p[i];
+            return a.x + (b.x - a.x) * ((time - a.t) / Math.max(0.001, b.t - a.t));
+          }
+        }
+        return p[p.length - 1].x;
+      }
+      function holdSupported(n, now) {
+        if (G.auto) return true; // AUTO: holds are held automatically to the tail
+        const zones = G.chart ? G.chart.lanes : 4;
+        // for a slide note the band moves: support is judged against
+        // where the band is NOW, so the player must follow it sideways
+        const cx = n.path ? slideXAt(n, typeof now === "number" ? now : songTime()) : n.x;
+        for (let z = 0; z < zones; z++) {
+          if (!G.laneHeld[z]) continue;
+          const z0 = (z * FIELD_UNITS) / zones, z1 = ((z + 1) * FIELD_UNITS) / zones;
+          if (cx < z1 && cx + n.w > z0) return true;
+        }
+        for (let u = Math.floor(cx); u < cx + n.w; u++) if (G.unitHeldCount[u] > 0) return true;
+        return false;
+      }
+      function checkHoldReleases() {
+        // Sekai-style holds: releasing mid-hold no longer kills the
+        // note on the spot. The note stays on the field (dimmed, state
+        // "holdoff") and can be re-pressed before its tail; the main
+        // loop judges it at the tail from how long it was actually
+        // held. This only refreshes the visual holding state.
+        if (!G.playing || G.paused) return;
+        for (const n of G.notes) {
+          if (n.state === "holding" || n.state === "holdoff") n.state = holdSupported(n) ? "holding" : "holdoff";
+        }
+      }
+      function judgeKindFor(dt) {
+        return dt <= WIN.perfect ? "perfect" : dt <= WIN.great ? "great" : dt <= WIN.good ? "good" : "bad";
+      }
+      function judgeFlickNote(n, dt) {
+        n.state = "done";
+        playFlick();
+        const kind = judgeKindFor(Math.min(dt, WIN.bad + 0.001));
+        spawnGlow(n.x, n.w, JUDGE_COLORS[kind], 1.15);
+        judge(kind);
+      }
+
+      function songTime() { return AC ? AC.currentTime - G.startAt : 0; }
+
+      function startGame() {
+        ensureAudio();
+        // drop focus from any form control (URL box, selects, the
+        // start button itself) so held game keys play hold notes
+        // instead of typing into a field or re-triggering a button
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        if (typeof BG !== "undefined" && BG.active && BG.kind !== "youtube") { const v = document.getElementById("bgVideo"); if (v && v.src) v.play().catch(() => {}); }
+        const chart = songs[currentKey];
+        if (!chart) return;
+        stopGame(true);
+        G.chart = chart;
+        G.notes = chart.notes.map(n => ({ ...n, state: "wait", judged: "" }));
+        G.score = 0; G.combo = 0; G.maxCombo = 0; G.life = 1000;
+        G.counts = { perfect: 0, great: 0, good: 0, bad: 0, miss: 0 };
+        G.laneFlash = new Array(chart.lanes).fill(0);
+        G.laneHeld = new Array(chart.lanes).fill(false);
+        G.unitFlash = new Array(FIELD_UNITS).fill(0);
+        G.unitPressAt = new Array(FIELD_UNITS).fill(-9);
+        G.unitHeldCount = new Array(FIELD_UNITS).fill(0);
+        G.arrowAt = { left: -9, right: -9, up: -9 };
+        G.zonePressAt = new Array(chart.lanes).fill(-9);
+        G.fx = []; G.lastDrawT = null;
+        G.audioIdx = 0;
+        G.auto = document.getElementById("modeSelect").value === "auto";
+        document.getElementById("hudAuto").hidden = !G.auto;
+        G.playing = true; G.paused = false;
+        G.startAt = AC.currentTime + 0.35;
+        document.getElementById("hudSong").textContent = chart.title || "";
+        document.getElementById("startOverlay").hidden = true;
+        document.getElementById("resultOverlay").hidden = true;
+        document.getElementById("pauseOverlay").hidden = true;
+        document.getElementById("pauseBtn").disabled = false;
+        document.getElementById("stopBtn").disabled = false;
+        document.getElementById("startBtn").disabled = true;
+        // Audio playback. Charts built from an audio file carry the
+        // decoded buffer itself: play that through an
+        // AudioBufferSourceNode instead of the synth. Chart time 0 is
+        // buffer time -bufferShift, so delay or offset the source to
+        // land exactly on G.startAt. Pause/resume use
+        // AC.suspend()/resume(), which freezes this source in sync.
+        if (chart.buffer) {
+          const src = AC.createBufferSource();
+          src.buffer = chart.buffer;
+          src.connect(master);
+          const shift = chart.bufferShift || 0;
+          if (shift >= 0) src.start(G.startAt + shift, 0);
+          else src.start(G.startAt, -shift);
+          G.bufSrc = src;
+          G.audioNotes = [];
+        } else {
+          // synth BGM scheduler (lookahead)
+          const audioNotes = (chart.audio && chart.audio.length) ? chart.audio : chart.notes.map(n => ({ t: n.t, end: n.tail || n.t + 0.25, pitch: n.pitch, vel: 96 }));
+          G.audioNotes = audioNotes.slice().sort((a, b) => a.t - b.t);
+          G.schedTimer = setInterval(() => {
+            if (!G.playing || G.paused) return;
+            const ahead = AC.currentTime + 0.18;
+            while (G.audioIdx < G.audioNotes.length) {
+              const n = G.audioNotes[G.audioIdx];
+              const at = G.startAt + n.t;
+              if (at > ahead) break;
+              if (at >= AC.currentTime - 0.05) playTone(n.pitch, at, Math.max(0.08, (n.end || n.t + 0.25) - n.t), n.vel || 90);
+              G.audioIdx++;
+            }
+          }, 40);
+        }
+        cancelAnimationFrame(G.raf);
+        G.raf = requestAnimationFrame(loop);
+        updateKeyHelp();
+      }
+
+      function stopGame(silent) {
+        G.playing = false; G.paused = false;
+        document.getElementById("hudAuto").hidden = true;
+        G.unitHeldCount = new Array(FIELD_UNITS).fill(0);
+        G.fx = [];
+        if (G.schedTimer) { clearInterval(G.schedTimer); G.schedTimer = null; }
+        if (G.bufSrc) {
+          try { G.bufSrc.stop(); } catch (e) { /* already stopped */ }
+          try { G.bufSrc.disconnect(); } catch (e) { /* noop */ }
+          G.bufSrc = null;
+        }
+        cancelAnimationFrame(G.raf);
+        document.getElementById("pauseBtn").disabled = true;
+        document.getElementById("stopBtn").disabled = true;
+        document.getElementById("startBtn").disabled = false;
+        document.getElementById("pauseOverlay").hidden = true;
+        if (!silent) {
+          document.getElementById("startOverlay").hidden = false;
+          drawIdle();
+        }
+      }
+
+      function pauseGame() {
+        if (!G.playing || G.paused) return;
+        G.paused = true;
+        AC.suspend();
+        document.getElementById("pauseOverlay").hidden = false;
+      }
+      function resumeGame() {
+        if (!G.playing || !G.paused) return;
+        G.paused = false;
+        AC.resume();
+        document.getElementById("pauseOverlay").hidden = true;
+      }
+
+      // 総合判定はスコアのみで決める。区分は A / B / C の3つだけ。
+      function rankFromScore(score) {
+        if (score >= 700000) return "A";
+        if (score >= 400000) return "B";
+        return "C";
+      }
+      function finishGame(failed) {
+        const c = G.counts, total = G.notes.length || 1;
+        const weighted = c.perfect + c.great * 0.85 + c.good * 0.6 + c.bad * 0.3;
+        const acc = weighted / total;
+        G.score = Math.round(1000000 * acc);
+        document.getElementById("resScore").textContent = G.score.toLocaleString();
+        document.getElementById("resCombo").textContent = G.maxCombo;
+        document.getElementById("resPerfect").textContent = c.perfect;
+        document.getElementById("resGreat").textContent = c.great;
+        document.getElementById("resGood").textContent = c.good;
+        document.getElementById("resBad").textContent = c.bad;
+        document.getElementById("resMiss").textContent = c.miss;
+        document.getElementById("resAcc").textContent = (acc * 100).toFixed(1) + "%";
+        const rank = rankFromScore(G.score);
+        const rankEl = document.getElementById("resRank");
+        rankEl.textContent = rank;
+        rankEl.style.color = rank === "A" ? "#ffd94d" : rank === "B" ? "#7dd3fc" : "#fda4af";
+        rankEl.style.textShadow = rank === "A" ? "0 4px 18px rgba(255,190,0,.35)" : rank === "B" ? "0 4px 18px rgba(56,189,248,.35)" : "0 4px 18px rgba(244,114,182,.30)";
+        document.getElementById("resNote").textContent =
+          (G.auto ? "AUTOプレイの結果です。" : "") +
+          "総合判定はスコアのみで決まります（A： 700,000点以上 ／ B： 400,000点以上 ／ C： 400,000点未満）";
+        const allPerfect = c.miss === 0 && c.bad === 0 && c.good === 0 && c.great === 0;
+        document.getElementById("resTitle").textContent = failed ? "ライブ失敗…" :
+          allPerfect ? "ALL PERFECT!" : (c.miss === 0 && c.bad === 0) ? "FULL COMBO!" : rank === "C" ? "おつかれさま！" : "クリア！";
+        stopGame(true);
+        document.getElementById("startOverlay").hidden = true;
+        document.getElementById("resultOverlay").hidden = false;
+        document.getElementById("startBtn").disabled = false;
+        drawIdle();
+      }
+
+      const LIFE_DELTA = { perfect: 3, great: 2, good: 0, bad: -15, miss: -20 };
+      function judge(kind) {
+        G.counts[kind]++;
+        G.life = Math.max(0, Math.min(1000, G.life + (LIFE_DELTA[kind] || 0)));
+        if (kind === "miss" || kind === "bad") {
+          G.combo = 0;
+          G.judgeText = kind.toUpperCase();
+          G.judgeColor = kind === "miss" ? "#8fa6b5" : "#9d8cff";
+        } else {
+          G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
+          G.judgeText = kind.toUpperCase();
+          G.judgeColor = kind === "perfect" ? "#ffd94d" : kind === "great" ? "#ff6ec7" : "#4ade80";
+        }
+        const total = G.notes.length || 1;
+        const w = G.counts.perfect + G.counts.great * 0.85 + G.counts.good * 0.6 + G.counts.bad * 0.3;
+        G.score = Math.round(1000000 * (w / total));
+        G.judgeAt = performance.now();
+        document.getElementById("hudScore").textContent = G.score.toLocaleString();
+      }
+
+      function pressLane(zone) {
+        if (!G.playing || G.paused || G.auto) return;
+        const zones = G.chart ? G.chart.lanes : 4;
+        G.laneHeld[zone] = true;
+        G.laneFlash[zone] = performance.now();
+        G.zonePressAt[zone] = songTime();
+        playTap();
+        const now = songTime();
+        // nearest waiting tap/hold note overlapping this key zone
+        let best = null, bestDt = Infinity, bestFlick = null, flickDt = Infinity;
+        for (const n of G.notes) {
+          if (n.state !== "wait" || !noteOverlapsZone(n, zone, zones)) continue;
+          const dt = Math.abs(n.t - now);
+          if (n.type === "flick") { if (dt < flickDt) { flickDt = dt; bestFlick = n; } }
+          else if (dt < bestDt) { bestDt = dt; best = n; }
+          if (n.t - now > WIN.bad) break;
+        }
+        if (best && bestDt <= WIN.bad) {
+          const kind = judgeKindFor(bestDt);
+          if (best.tail) { best.state = "holding"; best.headJudge = kind; best.holdTime = 0; best.holdLastCheck = now; best.lastTickAt = now; }
+          else { best.state = "done"; judge(kind); }
+          return;
+        }
+        // flick: zone key + matching arrow key pressed just before
+        if (bestFlick && flickDt <= WIN.bad) {
+          const at = G.arrowAt[bestFlick.dir] || -9;
+          if (now - at <= 0.2 && at <= now + 0.02) judgeFlickNote(bestFlick, flickDt);
+        }
+      }
+      function releaseLane(zone) {
+        G.laneHeld[zone] = false;
+        checkHoldReleases();
+      }
+      // per-unit touch press: judges only notes covering unit u itself,
+      // so each of the 12 guide-line columns is an independent target
+      function pressUnit(u) {
+        if (!G.playing || G.paused || G.auto) return;
+        G.unitFlash[u] = performance.now();
+        spawnGlow(u, 1, "#7dd3fc", 0.3);
+        G.unitPressAt[u] = songTime();
+        playTap();
+        const now = songTime();
+        let best = null, bestDt = Infinity, bestFlick = null, flickDt = Infinity;
+        for (const n of G.notes) {
+          if (n.state !== "wait" || !noteCoversUnit(n, u)) continue;
+          const dt = Math.abs(n.t - now);
+          if (n.type === "flick") { if (dt < flickDt) { flickDt = dt; bestFlick = n; } }
+          else if (dt < bestDt) { bestDt = dt; best = n; }
+          if (n.t - now > WIN.bad) break;
+        }
+        if (best && bestDt <= WIN.bad) {
+          const kind = judgeKindFor(bestDt);
+          spawnGlow(best.x, best.w, JUDGE_COLORS[kind], best.tail ? 0.6 : 1);
+          if (best.tail) { best.state = "holding"; best.headJudge = kind; best.holdTime = 0; best.holdLastCheck = now; best.lastTickAt = now; }
+          else { best.state = "done"; judge(kind); }
+          return;
+        }
+        // flick: tapped this unit + matching arrow key pressed just before
+        if (bestFlick && flickDt <= WIN.bad) {
+          const at = G.arrowAt[bestFlick.dir] || -9;
+          if (now - at <= 0.2 && at <= now + 0.02) judgeFlickNote(bestFlick, flickDt);
+        }
+      }
+      // Arrow key completes a flick whose zone key is held / just pressed.
+      function pressArrow(dir) {
+        if (!G.playing || G.paused || G.auto) return;
+        const now = songTime();
+        G.arrowAt[dir] = now;
+        const zones = G.chart ? G.chart.lanes : 4;
+        let best = null, bestDt = Infinity;
+        for (const n of G.notes) {
+          if (n.state !== "wait" || n.type !== "flick" || n.dir !== dir) continue;
+          const dt = Math.abs(n.t - now);
+          if (dt > WIN.bad) { if (n.t - now > WIN.bad) break; continue; }
+          let zoneOk = false;
+          for (let z = 0; z < zones; z++) {
+            if (noteOverlapsZone(n, z, zones) && (G.laneHeld[z] || now - (G.zonePressAt[z] || -9) <= 0.2)) { zoneOk = true; break; }
+          }
+          if (!zoneOk) {
+            for (let u = Math.floor(n.x); u < n.x + n.w; u++) {
+              if (G.unitHeldCount[u] > 0 || now - (G.unitPressAt[u] || -9) <= 0.2) { zoneOk = true; break; }
+            }
+          }
+          if (zoneOk && dt < bestDt) { bestDt = dt; best = n; }
+        }
+        if (best) judgeFlickNote(best, bestDt);
+      }
+
+      // AUTO: flash the zones/units a note covers, as if it was hit
+      function flashAutoNote(n) {
+        const zones = G.chart ? G.chart.lanes : 4;
+        const nowMs = performance.now();
+        const cx = n.path ? slideXAt(n, songTime()) : n.x;
+        spawnGlow(cx, n.w, "#ffd94d", 0.45);
+        for (let z = 0; z < zones; z++) {
+          const z0 = (z * FIELD_UNITS) / zones, z1 = ((z + 1) * FIELD_UNITS) / zones;
+          if (cx < z1 && cx + n.w > z0) G.laneFlash[z] = nowMs;
+        }
+        for (let u = Math.floor(cx); u < cx + n.w && u < FIELD_UNITS; u++) if (u >= 0) G.unitFlash[u] = nowMs;
+      }
+      function runAuto(now) {
+        for (const n of G.notes) {
+          if (n.state !== "wait" || now < n.t) continue;
+          flashAutoNote(n);
+          if (n.tail) {
+            // start the hold now; holdSupported() is always true in
+            // AUTO, so the normal tail judgement lands PERFECT
+            n.state = "holding";
+            n.headJudge = "perfect";
+            n.holdTime = 0;
+            n.holdLastCheck = now;
+            n.lastTickAt = now;
+            playTap();
+          } else {
+            n.state = "done";
+            if (n.type === "flick") playFlick(); else playTap();
+            judge("perfect");
+          }
+        }
+      }
+
+      function loop() {
+        if (!G.playing) return;
+        G.raf = requestAnimationFrame(loop);
+        if (G.paused) return;
+        const now = songTime();
+        if (G.auto) runAuto(now);
+        // misses & hold tracking. Sekai-style: a hold is judged at
+        // its tail, from how long it was actually held — a quick tap
+        // at the head can never clear it, and releasing midway leaves
+        // the note on the field (holdoff) so it can be re-pressed.
+        for (const n of G.notes) {
+          if (n.state === "wait" && now - n.t > WIN.bad) { n.state = "done"; judge("miss"); }
+          else if (n.state === "holding" || n.state === "holdoff") {
+            const supported = holdSupported(n, now);
+            const prev = (typeof n.holdLastCheck === "number") ? n.holdLastCheck : now;
+            if (supported) n.holdTime = (n.holdTime || 0) + Math.max(0, now - prev);
+            n.holdLastCheck = now;
+            n.state = supported ? "holding" : "holdoff";
+            if (supported && now - (n.lastTickAt || 0) >= 0.25) { n.lastTickAt = now; playHoldTick(); }
+            if (now >= n.tail - 0.03) {
+              n.state = "done";
+              const dur = Math.max(0.05, n.tail - n.t);
+              const frac = (n.holdTime || 0) / Math.max(0.05, dur - 0.08);
+              if (supported && frac >= 0.5) judge(n.headJudge || "great");
+              else if (!supported && frac >= 0.85) judge(n.headJudge || "great"); // let go a hair before the tail
+              else if (supported && frac >= 0.3) judge("good");
+              else if (supported && frac >= 0.15) judge("bad");
+              else judge("miss");
+              spawnGlow(n.path ? slideXAt(n, n.tail) : n.x, n.w, frac >= 0.3 ? "#5eead4" : "#8fa6b5", 0.7);
+            }
+          }
+        }
+        if (G.life <= 0) { finishGame(true); return; }
+        draw(now);
+        const dur = G.chart.duration || 0;
+        document.getElementById("progressBar").style.width = Math.min(100, Math.max(0, (now / dur) * 100)) + "%";
+        if (now > dur + 0.6) finishGame(false);
+      }
+
+      const BG = { active: false, kind: null, objectUrl: null, dim: 0.45, opacity: 0.7 };
+      /* ---- プロセカ風パース投影: 奥は小さく・遅く、手前は大きく・速く ----
+         縮小率 s = 1 / (1 + tau * K)（K = 5 / 接近時間）の一本の投影で、
+         フィールド・タップ・フリック・ロング・スライドの描画と
+         タッチの逆算をすべて統一する。判定タイミングや譜面データは
+         今まで通りで、変わるのは見た目の投影だけ。 */
+      function approachTime() { return 1.55 / parseFloat(document.getElementById("speedSelect").value); }
+      function projState(tau) {
+        const T = approachTime();
+        const K = 5.0 / T;
+        const s = 1 / (1 + Math.max(0, tau) * K);
+        const bottomY = viewH * 0.865;
+        const vanishY = -viewH * 0.04;
+        return { s: s, y: bottomY - (bottomY - vanishY) * (1 - s), bottomY: bottomY };
+      }
+      function projX(xB, s) { const cx = viewW / 2; return cx + (xB - cx) * s; }
+      function notePos(tau) {
+        const p = projState(tau);
+        let y = p.y, alpha = 1;
+        if (tau < 0) { y = p.bottomY + Math.min(34, -tau * 300); alpha = Math.max(0, 1 + tau / 0.07); }
+        return { y: y, s: p.s, alpha: alpha };
+      }
+      function drawNoteBar(x1, x2, y, s, kind, alpha, dir) {
+        const w = x2 - x1;
+        if (w <= 5) return;
+        const h = Math.max(5, 25 * s);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.shadowColor = kind === "hold" ? "rgba(52,255,170,0.75)" : kind === "flick" ? "rgba(255,190,40,0.85)" : "rgba(96,205,255,0.8)";
+        ctx.shadowBlur = 6 + 14 * s;
+        const g = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+        if (kind === "hold") { g.addColorStop(0, "#eafff3"); g.addColorStop(0.5, "#a9f5cd"); g.addColorStop(1, "#5eead4"); }
+        else if (kind === "flick") { g.addColorStop(0, "#fff7cc"); g.addColorStop(0.5, "#ffd94d"); g.addColorStop(1, "#f5a301"); }
+        else { g.addColorStop(0, "#ffffff"); g.addColorStop(0.5, "#dff4ff"); g.addColorStop(1, "#a8dcf5"); }
+        ctx.fillStyle = g;
+        roundRect(x1 + 1, y - h / 2, w - 2, h, h / 2); ctx.fill();
+        ctx.strokeStyle = kind === "hold" ? "rgba(16,185,129,0.9)" : kind === "flick" ? "rgba(217,119,6,0.95)" : "rgba(56,189,248,0.9)";
+        ctx.lineWidth = Math.max(1, 2 * s);
+        roundRect(x1 + 1, y - h / 2, w - 2, h, h / 2); ctx.stroke();
+        if (kind === "flick") {
+          // direction chevrons across the bar
+          const nCh = Math.max(1, Math.min(3, Math.floor(w / (34 * s + 10))));
+          ctx.strokeStyle = "rgba(120,53,15,0.9)";
+          ctx.lineWidth = Math.max(1.4, 2.6 * s);
+          ctx.lineCap = "round"; ctx.lineJoin = "round";
+          const aw = Math.min(w * 0.2, 11 * s + 3), ah = h * 0.30;
+          for (let ci = 0; ci < nCh; ci++) {
+            const cxp = x1 + (w * (ci + 1)) / (nCh + 1);
+            ctx.beginPath();
+            if (dir === "left") { ctx.moveTo(cxp + aw / 2, y - ah); ctx.lineTo(cxp - aw / 2, y); ctx.lineTo(cxp + aw / 2, y + ah); }
+            else if (dir === "up") { ctx.moveTo(cxp - aw / 2, y + ah); ctx.lineTo(cxp, y - ah); ctx.lineTo(cxp + aw / 2, y + ah); }
+            else { ctx.moveTo(cxp - aw / 2, y - ah); ctx.lineTo(cxp + aw / 2, y); ctx.lineTo(cxp - aw / 2, y + ah); }
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+      function draw(now) {
+        const zones = G.chart ? G.chart.lanes : 4;
+        const zw = viewW / zones;         // key-zone width (input)
+        const uw = viewW / FIELD_UNITS;   // 1 unit of the 12-unit field
+        const bottomY = viewH * 0.865;
+        const T = approachTime();
+        const topP = projState(T);
+        // advance hit-glow effects by song-time delta (frozen while
+        // paused / on the idle screen, where now is negative)
+        const fxDt = now >= 0 && G.lastDrawT != null ? Math.min(0.05, Math.max(0, now - G.lastDrawT)) : 0;
+        if (now >= 0) G.lastDrawT = now;
+        for (let i = G.fx.length - 1; i >= 0; i--) {
+          const p = G.fx[i];
+          p.age += fxDt;
+          if (p.type === "spark") { p.x += p.vx * fxDt; p.y += p.vy * fxDt; p.vy -= 520 * fxDt; }
+          if (p.age >= p.life) G.fx.splice(i, 1);
+        }
+        if (BG.active) {
+          ctx.clearRect(0, 0, viewW, viewH);
+          ctx.fillStyle = "rgba(10,16,23," + BG.dim.toFixed(2) + ")";
+          ctx.fillRect(0, 0, viewW, viewH);
+        } else {
+          ctx.fillStyle = "#0a1017";
+          ctx.fillRect(0, 0, viewW, viewH);
+        }
+        // field: trapezoid narrowing toward the vanishing point
+        const fg = ctx.createLinearGradient(0, topP.y, 0, bottomY);
+        if (BG.active) { fg.addColorStop(0, "rgba(24,44,66,0.30)"); fg.addColorStop(1, "rgba(24,44,66,0.50)"); }
+        else { fg.addColorStop(0, "#0c1521"); fg.addColorStop(1, "#17293d"); }
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(0, bottomY); ctx.lineTo(viewW, bottomY);
+        ctx.lineTo(projX(viewW, topP.s), topP.y); ctx.lineTo(projX(0, topP.s), topP.y);
+        ctx.closePath(); ctx.fill();
+        // ambient light spilling from the vanishing point
+        const amb = ctx.createRadialGradient(viewW / 2, topP.y, 0, viewW / 2, topP.y, viewH * 0.6);
+        amb.addColorStop(0, "rgba(125,211,252,0.14)");
+        amb.addColorStop(1, "rgba(125,211,252,0)");
+        ctx.fillStyle = amb;
+        ctx.fillRect(0, 0, viewW, viewH);
+        // key-zone flash
+        for (let l = 0; l < zones; l++) {
+          const flashAge = performance.now() - (G.laneFlash[l] || 0);
+          if (G.laneHeld[l] || flashAge < 130) {
+            const xB = l * zw;
+            ctx.fillStyle = LANE_COLORS[l] + "45";
+            ctx.beginPath();
+            ctx.moveTo(xB, bottomY); ctx.lineTo(xB + zw, bottomY);
+            ctx.lineTo(projX(xB + zw, topP.s), topP.y); ctx.lineTo(projX(xB, topP.s), topP.y);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+        // per-unit touch flash: the exact guide-line column being touched
+        for (let u = 0; u < FIELD_UNITS; u++) {
+          const uAge = performance.now() - (G.unitFlash[u] || 0);
+          if ((G.unitHeldCount[u] || 0) > 0 || uAge < 130) {
+            const xB = u * uw;
+            ctx.fillStyle = "rgba(255,255,255,0.22)";
+            ctx.beginPath();
+            ctx.moveTo(xB, bottomY); ctx.lineTo(xB + uw, bottomY);
+            ctx.lineTo(projX(xB + uw, topP.s), topP.y); ctx.lineTo(projX(xB, topP.s), topP.y);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+        // hit light beams: a glowing column rises along the hit note
+        if (G.fx.length) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (const p of G.fx) {
+            if (p.type !== "beam") continue;
+            const k = p.age / p.life;
+            if (k < 0 || k >= 1) continue;
+            const x1B = p.x * uw, x2B = (p.x + p.w) * uw;
+            const grd = ctx.createLinearGradient(0, bottomY, 0, topP.y);
+            grd.addColorStop(0, p.color);
+            grd.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.globalAlpha = (1 - k) * 0.30;
+            ctx.fillStyle = grd;
+            ctx.beginPath();
+            ctx.moveTo(x1B, bottomY); ctx.lineTo(x2B, bottomY);
+            ctx.lineTo(projX(x2B, topP.s), topP.y); ctx.lineTo(projX(x1B, topP.s), topP.y);
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+        }
+        // separators: faint line per unit (12), stronger at key-zone borders
+        for (let u = 0; u <= FIELD_UNITS; u++) {
+          const xB = u * uw, xT = projX(xB, topP.s);
+          const isZoneBorder = Math.abs((u * zones) / FIELD_UNITS - Math.round((u * zones) / FIELD_UNITS)) < 0.001;
+          ctx.strokeStyle = isZoneBorder ? "rgba(160,210,240,0.28)" : "rgba(160,210,240,0.08)";
+          ctx.beginPath(); ctx.moveTo(xB + 0.5, bottomY); ctx.lineTo(xT + 0.5, topP.y); ctx.stroke();
+        }
+        // depth lines across the field + glowing side edges: the floor
+        // grid that sells the 3D perspective
+        for (const df of [0.25, 0.5, 0.75]) {
+          const dp = projState(T * df);
+          ctx.strokeStyle = "rgba(160,210,240," + (0.05 + 0.05 * df).toFixed(3) + ")";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(projX(0, dp.s), dp.y); ctx.lineTo(projX(viewW, dp.s), dp.y); ctx.stroke();
+        }
+        ctx.save();
+        ctx.strokeStyle = "rgba(125,211,252,0.5)";
+        ctx.lineWidth = 2;
+        ctx.shadowColor = "rgba(125,211,252,0.8)";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(1, bottomY); ctx.lineTo(projX(0, topP.s), topP.y);
+        ctx.moveTo(viewW - 1, bottomY); ctx.lineTo(projX(viewW, topP.s), topP.y);
+        ctx.stroke();
+        ctx.restore();
+        // notes
+        if (G.chart) {
+          for (const n of G.notes) {
+            if (n.state === "done") continue;
+            const tauH = n.t - now;
+            if (tauH > T + 0.05) continue;
+            const x1B = n.x * uw, x2B = (n.x + n.w) * uw;
+            if (n.tail) {
+              const tauT = n.tail - now;
+              if (tauT < -0.05) continue;
+              const bandAlpha = n.state === "holdoff" ? 0.45 : 1;
+              ctx.fillStyle = n.state === "holding" ? "rgba(46,224,138,0.55)" : n.state === "holdoff" ? "rgba(148,170,182,0.22)" : "rgba(46,224,138,0.32)";
+              if (n.path) {
+                // slide note: the band follows the sideways path —
+                // sample it head→tail and fill the swept strip
+                const SEG = 14, left = [], right = [];
+                for (let si = 0; si <= SEG; si++) {
+                  const tt = n.t + ((n.tail - n.t) * si) / SEG;
+                  const pp = notePos(Math.max(0, tt - now));
+                  const cxB = slideXAt(n, tt) * uw, bwU = n.w * uw;
+                  const ccx = projX(cxB + bwU / 2, pp.s), bhw = bwU * 0.2 * pp.s;
+                  left.push([ccx - bhw, pp.y]);
+                  right.push([ccx + bhw, pp.y]);
+                }
+                ctx.beginPath();
+                ctx.moveTo(left[0][0], left[0][1]);
+                for (let si = 1; si <= SEG; si++) ctx.lineTo(left[si][0], left[si][1]);
+                for (let si = SEG; si >= 0; si--) ctx.lineTo(right[si][0], right[si][1]);
+                ctx.closePath(); ctx.fill();
+                // a bar at every waypoint (head, direction changes, tail)
+                for (const wp of n.path) {
+                  if (wp.t - now < -0.05) continue;
+                  const pw = notePos(wp.t - now);
+                  drawNoteBar(projX(wp.x * uw, pw.s), projX((wp.x + n.w) * uw, pw.s), pw.y, pw.s, "hold", bandAlpha * pw.alpha);
+                }
+              } else {
+                const pH = notePos(Math.max(0, tauH));
+                const pT = notePos(Math.min(tauT, T));
+                const bw = x2B - x1B;
+                const bcH = projX(x1B + bw / 2, pH.s), bcT = projX(x1B + bw / 2, pT.s);
+                const bhH = bw * 0.2 * pH.s, bhT = bw * 0.2 * pT.s;
+                ctx.beginPath();
+                ctx.moveTo(bcH - bhH, pH.y);
+                ctx.lineTo(bcH + bhH, pH.y);
+                ctx.lineTo(bcT + bhT, pT.y);
+                ctx.lineTo(bcT - bhT, pT.y);
+                ctx.closePath(); ctx.fill();
+                drawNoteBar(projX(x1B, pT.s), projX(x2B, pT.s), pT.y, pT.s, "hold", bandAlpha * pT.alpha);
+                if (tauH > -0.05) drawNoteBar(projX(x1B, pH.s), projX(x2B, pH.s), pH.y, pH.s, "hold", bandAlpha * pH.alpha);
+              }
+            } else if (n.type === "flick") {
+              const p = notePos(tauH);
+              drawNoteBar(projX(x1B, p.s), projX(x2B, p.s), p.y, p.s, "flick", p.alpha, n.dir);
+            } else {
+              const p = notePos(tauH);
+              drawNoteBar(projX(x1B, p.s), projX(x2B, p.s), p.y, p.s, "tap", p.alpha);
+            }
+          }
+        }
+        // judgement line (glowing) + receptors
+        const jg = ctx.createLinearGradient(0, bottomY - 34, 0, bottomY + 8);
+        jg.addColorStop(0, "rgba(125,211,252,0)");
+        jg.addColorStop(1, "rgba(125,211,252,0.18)");
+        ctx.fillStyle = jg;
+        ctx.fillRect(0, bottomY - 34, viewW, 42);
+        ctx.save();
+        ctx.shadowColor = "rgba(125,211,252,0.95)"; ctx.shadowBlur = 22;
+        ctx.fillStyle = "rgba(224,246,255,0.95)";
+        ctx.fillRect(0, bottomY - 1.5, viewW, 3);
+        ctx.restore();
+        for (let l = 0; l < zones; l++) {
+          const x = l * zw;
+          ctx.save();
+          if (G.laneHeld[l]) { ctx.shadowColor = LANE_COLORS[l]; ctx.shadowBlur = 18; }
+          ctx.fillStyle = G.laneHeld[l] ? LANE_COLORS[l] : "rgba(10,20,30,0.55)";
+          roundRect(x + 6, bottomY - 12, zw - 12, 24, 8); ctx.fill();
+          ctx.restore();
+          ctx.strokeStyle = LANE_COLORS[l] + "aa"; ctx.lineWidth = 1.5;
+          roundRect(x + 6, bottomY - 12, zw - 12, 24, 8); ctx.stroke();
+        }
+        // hit glow: expanding rings + sparks at the judgement line
+        if (G.fx.length) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (const p of G.fx) {
+            if (p.type === "beam") continue;
+            const k = p.age / p.life;
+            if (k < 0 || k >= 1) continue;
+            if (p.type === "ring") {
+              const rw = Math.max(6, p.w * uw * (0.55 + k * 1.15));
+              ctx.globalAlpha = (1 - k) * 0.85;
+              ctx.strokeStyle = p.color;
+              ctx.lineWidth = 1 + 3.5 * (1 - k);
+              ctx.shadowColor = p.color; ctx.shadowBlur = 18;
+              ctx.beginPath();
+              ctx.ellipse(p.x * uw, bottomY, rw / 2, rw * 0.11 + 2, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              ctx.globalAlpha = (1 - k) * 0.95;
+              ctx.fillStyle = p.color;
+              ctx.shadowColor = p.color; ctx.shadowBlur = 12;
+              ctx.beginPath();
+              ctx.arc(p.x * uw, Math.min(bottomY + 3, bottomY - p.y), Math.max(0.4, p.size * (1 - k * 0.55)), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+        // LIFE gauge (top center)
+        if (G.playing) {
+          const bw = Math.min(360, viewW * 0.42), bx = (viewW - bw) / 2, by = 10;
+          ctx.fillStyle = "rgba(0,0,0,0.5)";
+          roundRect(bx, by, bw, 9, 4.5); ctx.fill();
+          const ratio = G.life / 1000;
+          if (ratio > 0) {
+            ctx.fillStyle = ratio > 0.5 ? "#4ade80" : ratio > 0.25 ? "#facc15" : "#f87171";
+            roundRect(bx, by, Math.max(9, bw * ratio), 9, 4.5); ctx.fill();
+          }
+          ctx.fillStyle = "#cfe6f2";
+          ctx.font = "700 9px 'M PLUS Rounded 1c', sans-serif";
+          ctx.textAlign = "right"; ctx.textBaseline = "middle";
+          ctx.fillText("LIFE", bx - 6, by + 5);
+        }
+        // combo (right side)
+        if (G.playing && G.combo >= 2) {
+          ctx.save();
+          ctx.textAlign = "right"; ctx.textBaseline = "middle";
+          ctx.shadowColor = "rgba(125,211,252,0.85)"; ctx.shadowBlur = 16;
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "800 30px 'M PLUS Rounded 1c', sans-serif";
+          ctx.fillText(String(G.combo), viewW - 14, viewH * 0.40);
+          ctx.fillStyle = "#9fc3d8";
+          ctx.font = "700 11px 'M PLUS Rounded 1c', sans-serif";
+          ctx.fillText("COMBO", viewW - 14, viewH * 0.40 + 24);
+          ctx.restore();
+        }
+        // judgement popup
+        const age = performance.now() - G.judgeAt;
+        if (G.playing && age < 420 && G.judgeText) {
+          const scale = age < 70 ? 0.7 + (age / 70) * 0.3 : 1;
+          ctx.save();
+          ctx.translate(viewW / 2, viewH * 0.30);
+          ctx.scale(scale, scale);
+          ctx.globalAlpha = age > 300 ? 1 - (age - 300) / 120 : 1;
+          ctx.font = "800 34px 'M PLUS Rounded 1c', sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillStyle = G.judgeColor;
+          ctx.shadowColor = G.judgeColor; ctx.shadowBlur = 24;
+          ctx.fillText(G.judgeText, 0, 0);
+          ctx.restore();
+        }
+      }
+      function roundRect(x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+      function drawIdle() {
+        fitCanvas();
+        G.chart = songs[currentKey] || G.chart;
+        draw(-10);
+      }
+
+      /* ---------- input ---------- */
+      // Keyboard play is disabled: notes are played by tap / swipe
+      // only. The keyboard keeps just one job — Escape pauses.
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && G.playing) { G.paused ? resumeGame() : pauseGame(); }
+      });
+      window.addEventListener("blur", () => {
+        // focus lost mid-hold: drop every held input so a hold note
+        // is never carried by a stale "held" flag
+        G.laneHeld = G.laneHeld.map(() => false);
+        G.unitHeldCount = new Array(FIELD_UNITS).fill(0);
+        pointers.clear();
+        checkHoldReleases();
+      });
+      // inverse of the 3D projection: a tap's screen position is
+      // un-projected at the depth of the tapped height, so touching a
+      // note that LOOKS narrow/far still hits the unit it belongs to.
+      // At (and below) the judgement line the scale is 1, as before.
+      function canvasUnit(ev) {
+        const r = canvas.getBoundingClientRect();
+        const fx = (ev.clientX - r.left) / r.width;
+        const fy = (ev.clientY - r.top) / r.height;
+        let s = 1;
+        if (fy < 0.865) {
+          // invert projState: y = bottomY - (bottomY - vanishY) * (1 - s)
+          s = (fy + 0.04) / 0.905;
+          const sTop = projState(approachTime()).s; // scale at the field's far edge
+          s = Math.max(sTop, Math.min(1, s));
+        }
+        return Math.max(0, Math.min(FIELD_UNITS, (0.5 + (fx - 0.5) / s) * FIELD_UNITS));
+      }
+      function canvasUnitIndex(ev) {
+        return Math.max(0, Math.min(FIELD_UNITS - 1, Math.floor(canvasUnit(ev))));
+      }
+      const pointers = new Map();
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+      document.getElementById("stageEl").addEventListener("contextmenu", (e) => e.preventDefault());
+      canvas.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        // capture the pointer so the release is always delivered to
+        // the canvas, even if the finger slides off the field —
+        // a hold must never stay "held" after the finger let go
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+        const u = canvasUnitIndex(e);
+        pointers.set(e.pointerId, { unit: u, startX: e.clientX, startY: e.clientY, startUnit: canvasUnit(e), flicked: false });
+        G.unitHeldCount[u]++;
+        pressUnit(u);
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        const p = pointers.get(e.pointerId);
+        if (!p) return;
+        e.preventDefault();
+        // sliding across a guide line moves the press to the new unit
+        // column, so each column stays independently touchable mid-slide
+        const u = canvasUnitIndex(e);
+        if (u !== p.unit) {
+          G.unitHeldCount[p.unit] = Math.max(0, G.unitHeldCount[p.unit] - 1);
+          G.unitHeldCount[u]++;
+          p.unit = u;
+          pressUnit(u);
+          checkHoldReleases();
+        }
+        if (p.flicked || !G.playing || G.paused) return;
+        const dx = e.clientX - p.startX, dy = e.clientY - p.startY;
+        const now = songTime();
+        const curUnit = canvasUnit(e);
+        for (const n of G.notes) {
+          if (n.state !== "wait" || n.type !== "flick") continue;
+          const dt = Math.abs(n.t - now);
+          if (dt > 0.24) { if (n.t - now > 0.24) break; continue; }
+          const near = (u) => u >= n.x - 0.6 && u <= n.x + n.w + 0.6;
+          if (!near(p.startUnit) && !near(curUnit)) continue;
+          let ok = false;
+          if (n.dir === "left") ok = dx <= -26 && Math.abs(dx) > Math.abs(dy);
+          else if (n.dir === "right") ok = dx >= 26 && Math.abs(dx) > Math.abs(dy);
+          else if (n.dir === "up") ok = dy <= -26 && Math.abs(dy) > Math.abs(dx);
+          if (ok) { judgeFlickNote(n, dt); p.flicked = true; break; }
+        }
+      });
+      const endPointer = (e) => {
+        if (e.cancelable) e.preventDefault();
+        const p = pointers.get(e.pointerId);
+        if (p !== undefined) {
+          G.unitHeldCount[p.unit] = Math.max(0, G.unitHeldCount[p.unit] - 1);
+          pointers.delete(e.pointerId);
+          checkHoldReleases();
+        }
+      };
+      canvas.addEventListener("pointerup", endPointer);
+      canvas.addEventListener("pointercancel", endPointer);
+      canvas.addEventListener("lostpointercapture", endPointer);
+
+      document.getElementById("startBtn").addEventListener("click", startGame);
+      document.getElementById("retryBtn").addEventListener("click", startGame);
+      document.getElementById("pauseBtn").addEventListener("click", pauseGame);
+      document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+      document.getElementById("stopBtn").addEventListener("click", () => stopGame(false));
+      document.getElementById("quitBtn2").addEventListener("click", () => { if (AC && G.paused) AC.resume(); stopGame(false); });
+      document.getElementById("closeResultBtn").addEventListener("click", () => {
+        document.getElementById("resultOverlay").hidden = true;
+        document.getElementById("startOverlay").hidden = false;
+      });
+      (function () {
+        const volSelect = document.getElementById("volSelect");
+        const volRange = document.getElementById("volRange");
+        const volLabel = document.getElementById("volLabel");
+        function applyVolume(gain) {
+          const g = Math.max(0, Math.min(1, gain));
+          const pct = Math.round(g * 100);
+          if (volLabel) volLabel.textContent = pct + "%";
+          if (volRange && parseInt(volRange.value, 10) !== pct) volRange.value = String(pct);
+          // snap select to the nearest 5% step so both controls stay in sync
+          const snapped = (Math.round(pct / 5) * 5) / 100;
+          if (volSelect && parseFloat(volSelect.value) !== snapped) volSelect.value = String(snapped);
+          if (master && AC) {
+            // smooth ramp avoids a click when changed mid-play
+            try { master.gain.setTargetAtTime(g, AC.currentTime, 0.03); }
+            catch (e) { master.gain.value = g; }
+          } else if (master) {
+            master.gain.value = g;
+          }
+          // keep a sound-on background video at the same loudness
+          const bv = document.getElementById("bgVideo");
+          if (bv) { try { bv.volume = g; } catch (e) { /* noop */ } }
+        }
+        volSelect.addEventListener("change", (e) => applyVolume(parseFloat(e.target.value)));
+        if (volRange) volRange.addEventListener("input", (e) => applyVolume(parseInt(e.target.value, 10) / 100));
+      })();
+      document.getElementById("songSelect").addEventListener("change", (e) => {
+        currentKey = e.target.value;
+        stopGame(true);
+        document.getElementById("resultOverlay").hidden = true;
+        document.getElementById("startOverlay").hidden = false;
+        updateChartInfo(); drawIdle();
+      });
+
+      function updateChartInfo() {
+        const c = songs[currentKey];
+        const el = document.getElementById("chartInfo");
+        if (!c) { el.textContent = ""; return; }
+        el.textContent = c.notes.length + "ノーツ / 12ユニット・" + c.lanes + "分割 / 約" + Math.round(c.duration) + "秒";
+        document.getElementById("hudSong").textContent = c.title || "";
+        updateKeyHelp();
+      }
+      function updateKeyHelp() {
+        const el = document.getElementById("keyHelp");
+        el.innerHTML = "";
+        const t = document.createElement("span");
+        t.style.cssText = "font-size:.85rem;color:var(--ink-dim);align-self:center";
+        t.textContent = "ノーツの真上をタップ（タッチは12ユニットの列ごとに独立） ／ フリックはその方向へスワイプ";
+        el.appendChild(t);
+      }
+
+      /* ============================================================
+         Converter UI
+         ============================================================ */
+      let parsedMIDI = null, midiName = "";
+      const $ = (id) => document.getElementById(id);
+
+      function fmtTime(s) { return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0"); }
+
+      function refreshTrackOptions() {
+        const sel = $("trackSelect");
+        sel.innerHTML = "";
+        const mel = document.createElement("option");
+        mel.value = "melody"; mel.textContent = "メロディ自動抽出（主旋律ラインのみ・おすすめ）";
+        sel.appendChild(mel);
+        const all = document.createElement("option");
+        all.value = "all"; all.textContent = "全トラック（ドラム除く）";
+        sel.appendChild(all);
+        parsedMIDI.tracks.forEach((tr, i) => {
+          if (!tr.notes.length) return;
+          const o = document.createElement("option");
+          o.value = String(i);
+          o.textContent = "トラック" + (i + 1) + (tr.name ? "「" + tr.name + "」" : "") + "（" + tr.notes.length + "音）";
+          sel.appendChild(o);
+        });
+        // default: auto-extracted melody line, so the main melody is what
+        // you play (picking "most notes" used to land on accompaniment)
+        sel.value = "melody";
+        updateChartStat();
+      }
+      function currentSourceNotes() {
+        const v = $("trackSelect").value;
+        if (v === "melody") return extractMelody(parsedMIDI);
+        if (v === "all") return parsedMIDI.tracks.flatMap(t => t.notes);
+        return parsedMIDI.tracks[parseInt(v, 10)].notes;
+      }
+      function currentChart() {
+        if (!parsedMIDI) return null;
+        return buildChart(parsedMIDI, currentSourceNotes(), {
+          lanes: parseInt($("laneSelect").value, 10),
+          diff: $("diffSelect").value,
+        });
+      }
+      function laneDistText(c) {
+        // position distribution over the 12-unit field (2-unit bins),
+        // plus simultaneous-note and flick counts
+        const d = new Array(6).fill(0);
+        let flicks = 0, doubles = 0, slides = 0;
+        const times = new Map();
+        for (const n of c.notes) {
+          const centre = (n.x !== undefined ? n.x + n.w / 2 : (n.lane + 0.5) * (12 / c.lanes));
+          d[Math.max(0, Math.min(5, Math.floor(centre / 2)))]++;
+          if (n.type === "flick") flicks++;
+          if (n.path) slides++;
+          const key = Math.round(n.t / 0.03);
+          times.set(key, (times.get(key) || 0) + 1);
+        }
+        for (const v of times.values()) if (v >= 2) doubles += v;
+        return "位置分布(左→右) " + d.join(" / ") + " ・ 同時押し " + doubles + " ・ フリック " + flicks + " ・ スライド " + slides;
+      }
+      function updateChartStat() {
+        if (!parsedMIDI) return;
+        const c = currentChart();
+        $("chartStat").textContent = c ? ("生成される譜面: " + c.notes.length + "ノーツ（" + laneDistText(c) + "）") : "ノートがありません";
+        $("applyMidiBtn").disabled = !c;
+        $("downloadChartBtn").disabled = !c;
+      }
+      ["trackSelect", "laneSelect", "diffSelect"].forEach(id => $(id).addEventListener("change", updateChartStat));
+
+      function loadMIDIFile(file) {
+        const msg = $("midiMsg");
+        msg.className = "msg"; msg.textContent = "読み込み中…";
+        file.arrayBuffer().then((buf) => {
+          try {
+            parsedMIDI = parseMIDI(buf);
+            midiName = file.name.replace(/\.midi?$/i, "");
+          } catch (err) {
+            parsedMIDI = null;
+            msg.className = "msg err"; msg.textContent = "読み込めませんでした: " + err.message;
+            $("midiInfoCard").hidden = true;
+            return;
+          }
+          const total = parsedMIDI.tracks.reduce((a, t) => a + t.notes.length, 0);
+          if (!total) {
+            msg.className = "msg err"; msg.textContent = "このMIDIにはノートが含まれていませんでした。";
+            $("midiInfoCard").hidden = true;
+            parsedMIDI = null;
+            return;
+          }
+          msg.className = "msg ok"; msg.textContent = "読み込み成功。下の設定で譜面を作って「この譜面で遊ぶ」を押してください。";
+          $("stName").textContent = file.name;
+          $("stDur").textContent = fmtTime(parsedMIDI.duration);
+          const firstTempo = parsedMIDI.tempos.length > 1 ? parsedMIDI.tempos[1].us : parsedMIDI.tempos[0].us;
+          $("stBpm").textContent = "BPM " + Math.round(60000000 / firstTempo);
+          $("stNotes").textContent = total.toLocaleString();
+          $("stTracks").textContent = parsedMIDI.tracks.length;
+          $("midiInfoCard").hidden = false;
+          refreshTrackOptions();
+        }).catch((err) => {
+          msg.className = "msg err"; msg.textContent = "ファイルを読めませんでした: " + err.message;
+        });
+      }
+      $("midiFile").addEventListener("change", (e) => { if (e.target.files[0]) loadMIDIFile(e.target.files[0]); e.target.value = ""; });
+      const dz = $("dropZone");
+      ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("drag"); }));
+      ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("drag"); }));
+      dz.addEventListener("drop", (e) => {
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) loadMIDIFile(f);
+      });
+
+      function registerSong(key, chart, label) {
+        chart.title = label;
+        songs[key] = chart;
+        let opt = document.querySelector('#songSelect option[value="' + key + '"]');
+        if (!opt) {
+          opt = document.createElement("option");
+          opt.value = key;
+          $("songSelect").appendChild(opt);
+        }
+        opt.textContent = label;
+        $("songSelect").value = key;
+        currentKey = key;
+        stopGame(true);
+        document.getElementById("resultOverlay").hidden = true;
+        document.getElementById("startOverlay").hidden = false;
+        updateChartInfo(); drawIdle();
+      }
+
+      $("applyMidiBtn").addEventListener("click", () => {
+        const c = currentChart();
+        if (!c) return;
+        registerSong("midi", c, "MIDI: " + midiName);
+        document.getElementById("play").scrollIntoView({ behavior: "smooth" });
+      });
+      $("downloadChartBtn").addEventListener("click", () => {
+        const c = currentChart();
+        if (!c) return;
+        const data = {
+          format: "midiyin-ge-chart/1",
+          title: midiName,
+          lanes: c.lanes,
+          duration: Math.round(c.duration * 1000) / 1000,
+          notes: c.notes.map(n => ({ t: Math.round(n.t * 1000) / 1000, x: Math.round(n.x * 100) / 100, w: n.w, pitch: n.pitch, tail: n.tail ? Math.round(n.tail * 1000) / 1000 : 0, type: n.type || "tap", dir: n.dir || null, path: n.path ? n.path.map(p => ({ t: Math.round(p.t * 1000) / 1000, x: p.x })) : null })),
+        };
+        const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = (midiName || "chart") + ".chart.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      });
+      $("chartFile").addEventListener("change", (e) => {
+        const f = e.target.files[0]; e.target.value = "";
+        if (!f) return;
+        const msg = $("chartMsg");
+        f.text().then((txt) => {
+          try {
+            const d = JSON.parse(txt);
+            if (!d || !Array.isArray(d.notes) || !d.notes.length) throw new Error("notesが空です");
+            const lanes = d.lanes === 6 ? 6 : 4;
+            const notes = d.notes
+              .filter(n => typeof n.t === "number" && ((typeof n.x === "number" && n.x >= 0 && n.x < 12) || (n.lane >= 0 && n.lane < lanes)))
+              .map(n => {
+                // new format carries x/w/type/dir; old format only had a lane.
+                // Snap x/w to whole units so edges sit on the guide lines.
+                const hasX = typeof n.x === "number";
+                const w = hasX ? Math.max(1, Math.min(12, Math.round(n.w || 3))) : 12 / lanes;
+                const x = hasX ? Math.max(0, Math.min(12 - w, Math.round(n.x))) : (n.lane | 0) * (12 / lanes);
+                // slide path (optional): waypoints snapped to whole units
+                let path = null;
+                if (Array.isArray(n.path)) {
+                  const pts = n.path
+                    .filter(p => p && typeof p.t === "number" && typeof p.x === "number")
+                    .map(p => ({ t: p.t, x: Math.max(0, Math.min(12 - w, Math.round(p.x))) }))
+                    .sort((a, b) => a.t - b.t);
+                  if (pts.length >= 2 && n.tail) path = pts;
+                }
+                return { t: n.t, x, w, pitch: n.pitch || 69, tail: n.tail || 0, type: n.type === "flick" ? "flick" : "tap", dir: n.dir === "left" || n.dir === "up" ? n.dir : n.type === "flick" ? "right" : null, path };
+              })
+              .sort((a, b) => a.t - b.t);
+            if (!notes.length) throw new Error("有効なノーツがありません");
+            const chart = { notes, audio: [], lanes, duration: d.duration || notes[notes.length - 1].t + 2 };
+            registerSong("json", chart, "譜面JSON: " + (d.title || f.name));
+            msg.className = "msg ok"; msg.textContent = "読み込みました。「▶ スタート」で遊べます。";
+            document.getElementById("play").scrollIntoView({ behavior: "smooth" });
+          } catch (err) {
+            msg.className = "msg err"; msg.textContent = "譜面JSONを読めませんでした: " + err.message;
+          }
+        });
+      });
+
+      /* ============================================================
+         Audio-file analysis: decode -> spectral-flux onset detection
+         -> BPM by autocorrelation -> beat-grid quantization.
+         Lanes come from each onset's spectral centroid (low = left,
+         high = right); sustained sounds become long notes through the
+         same thinNotes() rules as the MIDI path. Everything runs
+         in-page; the file never leaves the device.
+         ============================================================ */
+      // Iterative radix-2 FFT, in place. re/im length must be a power of 2.
+      function fftInPlace(re, im) {
+        const n = re.length;
+        for (let i = 1, j = 0; i < n; i++) {
+          let bit = n >> 1;
+          for (; j & bit; bit >>= 1) j ^= bit;
+          j ^= bit;
+          if (i < j) {
+            let t = re[i]; re[i] = re[j]; re[j] = t;
+            t = im[i]; im[i] = im[j]; im[j] = t;
+          }
+        }
+        for (let len = 2; len <= n; len <<= 1) {
+          const ang = (-2 * Math.PI) / len;
+          const wr = Math.cos(ang), wi = Math.sin(ang);
+          const half = len >> 1;
+          for (let i = 0; i < n; i += len) {
+            let cwr = 1, cwi = 0;
+            for (let k = 0; k < half; k++) {
+              const a = i + k, b = i + k + half;
+              const vr = re[b] * cwr - im[b] * cwi;
+              const vi = re[b] * cwi + im[b] * cwr;
+              re[b] = re[a] - vr; im[b] = im[a] - vi;
+              re[a] += vr; im[a] += vi;
+              const nwr = cwr * wr - cwi * wi;
+              cwi = cwr * wi + cwi * wr;
+              cwr = nwr;
+            }
+          }
+        }
+      }
+
+      async function analyzeAudio(buffer, onProgress) {
+        const sr = buffer.sampleRate;
+        const nCh = buffer.numberOfChannels;
+        const chans = [];
+        for (let c = 0; c < nCh; c++) chans.push(buffer.getChannelData(c));
+        const len = buffer.length;
+        // near-silence check (sampled scan)
+        let peak = 0;
+        for (let c = 0; c < nCh; c++) {
+          const d = chans[c];
+          for (let i = 0; i < len; i += 5) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+        }
+        if (peak < 0.02) throw new Error("音がほとんど検出できませんでした（無音に近いファイルのようです）。もっと音量のあるファイルで試してください。");
+        const N = 2048, HOP = 512; // ~11.6ms hop at 44.1kHz
+        const hopSec = HOP / sr, halfWin = N / 2 / sr;
+        const frames = Math.floor((len - N) / HOP) + 1;
+        if (frames < 8) throw new Error("音声が短すぎて解析できませんでした。");
+        const win = new Float32Array(N);
+        for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1));
+        const flux = new Float32Array(frames);
+        const cent = new Float32Array(frames); // spectral centroid (Hz)
+        const rmsA = new Float32Array(frames);
+        const re = new Float32Array(N), im = new Float32Array(N);
+        let prevMag = new Float32Array(N / 2), curMag = new Float32Array(N / 2);
+        let hasPrev = false;
+        for (let f = 0; f < frames; f++) {
+          const off = f * HOP;
+          let sq = 0;
+          for (let i = 0; i < N; i++) {
+            let s = 0;
+            for (let c = 0; c < nCh; c++) s += chans[c][off + i];
+            s /= nCh;
+            re[i] = s * win[i]; im[i] = 0;
+            sq += s * s;
+          }
+          rmsA[f] = Math.sqrt(sq / N);
+          fftInPlace(re, im);
+          let fsum = 0, wsum = 0, msum = 0;
+          for (let k = 1; k < N / 2; k++) {
+            const m = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+            curMag[k] = m;
+            if (hasPrev) { const d = m - prevMag[k]; if (d > 0) fsum += d; }
+            wsum += m * ((k * sr) / N);
+            msum += m;
+          }
+          flux[f] = fsum;
+          cent[f] = msum > 0 ? wsum / msum : 0;
+          const tmp = prevMag; prevMag = curMag; curMag = tmp;
+          hasPrev = true;
+          if (onProgress && f % 1200 === 0) {
+            onProgress(0.05 + 0.7 * (f / frames));
+            await new Promise(r => setTimeout(r, 0));
+          }
+        }
+        // smoothed onset envelope
+        const sm = new Float32Array(frames);
+        let maxFlux = 0;
+        for (let i = 0; i < frames; i++) {
+          const a = i > 0 ? flux[i - 1] : flux[i];
+          const b = i < frames - 1 ? flux[i + 1] : flux[i];
+          sm[i] = (a + flux[i] * 2 + b) / 4;
+          if (sm[i] > maxFlux) maxFlux = sm[i];
+        }
+        if (!(maxFlux > 0)) throw new Error("音の立ち上がりが検出できませんでした（ノーツを作れませんでした）。");
+        // local-mean adaptive threshold via prefix sums
+        const pre = new Float64Array(frames + 1);
+        for (let i = 0; i < frames; i++) pre[i + 1] = pre[i] + sm[i];
+        const W = Math.max(4, Math.round(0.45 / hopSec));
+        const cand = [];
+        for (let i = 2; i < frames - 2; i++) {
+          const v = sm[i];
+          if (v < sm[i - 1] || v < sm[i - 2] || v < sm[i + 1] || v < sm[i + 2]) continue;
+          const lo = Math.max(0, i - W), hi = Math.min(frames, i + W + 1);
+          const mean = (pre[hi] - pre[lo]) / (hi - lo);
+          if (v > mean * 1.5 + maxFlux * 0.012 && v > maxFlux * 0.035) cand.push(i);
+        }
+        // strongest-first acceptance with a minimum onset separation
+        const minSep = Math.max(2, Math.round(0.055 / hopSec));
+        cand.sort((a, b) => sm[b] - sm[a]);
+        const picked = [];
+        for (const i of cand) {
+          if (picked.length >= 6000) break;
+          let ok = true;
+          for (const j of picked) { if (Math.abs(j - i) < minSep) { ok = false; break; } }
+          if (ok) picked.push(i);
+        }
+        if (!picked.length) throw new Error("音の立ち上がりが検出できませんでした（ノーツを作れませんでした）。");
+        picked.sort((a, b) => a - b);
+        if (onProgress) onProgress(0.85);
+        // BPM: autocorrelation of the onset envelope (40–240 BPM)
+        const env = new Float32Array(frames);
+        const meanAll = pre[frames] / frames;
+        for (let i = 0; i < frames; i++) env[i] = sm[i] - meanAll;
+        const lagMin = Math.max(2, Math.floor(0.25 / hopSec));
+        const lagMax = Math.min(Math.floor(frames / 2), Math.ceil(1.5 / hopSec));
+        let bestLag = 0, bestR = -Infinity;
+        for (let lag = lagMin; lag <= lagMax; lag++) {
+          let s = 0;
+          for (let i = 0; i + lag < frames; i++) s += env[i] * env[i + lag];
+          const r = s / (frames - lag);
+          if (r > bestR) { bestR = r; bestLag = lag; }
+        }
+        const bpm = bestLag ? 60 / (bestLag * hopSec) : 120;
+        // raw onsets: time, sustain end, pitch from centroid, velocity
+        const times = picked.map(f => f * hopSec + halfWin);
+        let lastPitch = 69;
+        const rawOnsets = picked.map((f, idx) => {
+          const t = times[idx];
+          const nextT = idx + 1 < times.length ? times[idx + 1] : Infinity;
+          const e0 = rmsA[f];
+          let endF = f, run = 0;
+          const capT = Math.min(nextT, t + 4);
+          for (let g = f + 2; g < frames && g * hopSec + halfWin < capT; g++) {
+            if (rmsA[g] < e0 * 0.32) { run++; if (run >= 3) { endF = g - 2; break; } }
+            else run = 0;
+            endF = g;
+          }
+          let end = endF * hopSec + halfWin;
+          if (end < t + 0.15) end = t + 0.15;
+          const cf = cent[f];
+          if (cf >= 40) lastPitch = Math.max(24, Math.min(108, Math.round(69 + 12 * Math.log2(cf / 440))));
+          return {
+            t, end,
+            pitch: lastPitch,
+            vel: Math.max(40, Math.min(127, Math.round(50 + 77 * Math.pow(sm[f] / maxFlux, 0.7)))),
+          };
+        });
+        // quantize to the beat grid (16ths, anchored at the first onset)
+        const step = 60 / bpm / 4, t0 = rawOnsets[0].t;
+        for (const o of rawOnsets) {
+          const snapped = t0 + Math.round((o.t - t0) / step) * step;
+          const d = snapped - o.t;
+          if (Math.abs(d) <= Math.max(0.05, step * 0.45)) { o.t += d; o.end += d; }
+        }
+        // merge onsets that landed on the same instant (keep the strongest)
+        const merged = [];
+        for (const o of rawOnsets) {
+          const last = merged[merged.length - 1];
+          if (last && o.t - last.t < 0.03) {
+            if (o.vel > last.vel) { last.pitch = o.pitch; last.vel = o.vel; }
+            if (o.end > last.end) last.end = o.end;
+          } else merged.push(o);
+        }
+        if (onProgress) onProgress(1);
+        return { onsets: merged, bpm };
+      }
+
+      function buildAudioChart(data, opts) {
+        const rule = DIFF[opts.diff];
+        const raw = data.onsets.slice().sort((a, b) => a.t - b.t || b.pitch - a.pitch || b.vel - a.vel);
+        if (!raw.length) return null;
+        const kept = thinNotes(raw, opts.lanes, rule);
+        if (!kept.length) return null;
+        // same lead-in handling as MIDI: first onset sits at t = 1.2s
+        const lead = 1.2;
+        const shift = lead - raw[0].t;
+        const notes = kept.map(n => ({ t: n.t + shift, x: n.x, w: n.w, pitch: n.pitch, tail: n.tail ? n.tail + shift : 0, type: n.type || "tap", dir: n.dir || null, path: n.path ? n.path.map(p => ({ t: p.t + shift, x: p.x })) : null }));
+        const duration = Math.max(data.buffer.duration + shift, notes[notes.length - 1].t + 1);
+        return { notes, audio: [], buffer: data.buffer, bufferShift: shift, duration, lanes: opts.lanes };
+      }
+
+      /* ---------- audio converter UI ---------- */
+      let audioData = null, audioName = "";
+      function currentAudioChart() {
+        if (!audioData) return null;
+        return buildAudioChart(audioData, {
+          lanes: parseInt($("auLaneSelect").value, 10),
+          diff: $("auDiffSelect").value,
+        });
+      }
+      function updateAudioChartStat() {
+        if (!audioData) return;
+        const c = currentAudioChart();
+        $("audioChartStat").textContent = c ? ("生成される譜面: " + c.notes.length + "ノーツ（" + laneDistText(c) + "）") : "ノーツがありません";
+        $("applyAudioBtn").disabled = !c;
+        $("downloadAudioChartBtn").disabled = !c;
+      }
+      ["auLaneSelect", "auDiffSelect"].forEach(id => $(id).addEventListener("change", updateAudioChartStat));
+
+      async function loadAudioFile(file) {
+        const msg = $("audioMsg");
+        msg.className = "msg"; msg.textContent = "読み込み中…";
+        let buf = null;
+        try {
+          ensureAudio();
+          const ab = await file.arrayBuffer();
+          buf = await AC.decodeAudioData(ab);
+        } catch (err) {
+          audioData = null;
+          $("audioInfoCard").hidden = true;
+          msg.className = "msg err";
+          msg.textContent = "この音声ファイルはデコードできませんでした。対応形式（mp3 / wav / m4a / ogg / flac）のファイルで試してください。";
+          return;
+        }
+        try {
+          const res = await analyzeAudio(buf, (p) => { msg.textContent = "解析中… " + Math.round(p * 100) + "%"; });
+          audioData = { buffer: buf, onsets: res.onsets, bpm: res.bpm };
+          audioName = file.name.replace(/\.[^.]+$/, "");
+        } catch (err) {
+          audioData = null;
+          $("audioInfoCard").hidden = true;
+          msg.className = "msg err"; msg.textContent = err.message;
+          return;
+        }
+        msg.className = "msg ok";
+        msg.textContent = "解析できました。下の設定で譜面を作って「この譜面で遊ぶ」を押してください。";
+        $("auName").textContent = file.name;
+        $("auDur").textContent = fmtTime(buf.duration);
+        $("auBpm").textContent = "BPM " + Math.round(audioData.bpm);
+        $("auNotes").textContent = audioData.onsets.length.toLocaleString();
+        $("audioInfoCard").hidden = false;
+        updateAudioChartStat();
+      }
+      $("audioFile").addEventListener("change", (e) => { if (e.target.files[0]) loadAudioFile(e.target.files[0]); e.target.value = ""; });
+      const adz = $("audioDropZone");
+      ["dragenter", "dragover"].forEach(ev => adz.addEventListener(ev, (e) => { e.preventDefault(); adz.classList.add("drag"); }));
+      ["dragleave", "drop"].forEach(ev => adz.addEventListener(ev, (e) => { e.preventDefault(); adz.classList.remove("drag"); }));
+      adz.addEventListener("drop", (e) => {
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) loadAudioFile(f);
+      });
+      $("applyAudioBtn").addEventListener("click", () => {
+        const c = currentAudioChart();
+        if (!c) return;
+        registerSong("audio", c, "音声: " + audioName);
+        document.getElementById("play").scrollIntoView({ behavior: "smooth" });
+      });
+      $("downloadAudioChartBtn").addEventListener("click", () => {
+        const c = currentAudioChart();
+        if (!c) return;
+        const data = {
+          format: "midiyin-ge-chart/1",
+          title: audioName,
+          lanes: c.lanes,
+          duration: Math.round(c.duration * 1000) / 1000,
+          notes: c.notes.map(n => ({ t: Math.round(n.t * 1000) / 1000, x: Math.round(n.x * 100) / 100, w: n.w, pitch: n.pitch, tail: n.tail ? Math.round(n.tail * 1000) / 1000 : 0, type: n.type || "tap", dir: n.dir || null, path: n.path ? n.path.map(p => ({ t: Math.round(p.t * 1000) / 1000, x: p.x })) : null })),
+        };
+        const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = (audioName || "chart") + ".chart.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      });
+
+      /* ============================================================
+         Background video
+         ============================================================ */
+      const bgMedia = $("bgMedia"), bgVideo = $("bgVideo"), bgFrame = $("bgFrame");
+      // YouTube embed health check: with enablejsapi=1 the player answers
+      // a "listening" handshake with onReady / infoDelivery messages.
+      // If nothing comes back, the embed was refused (embedding disabled,
+      // or the player blocked inside the app webview) — say so and offer
+      // a plain link instead of silently showing a black box.
+      let ytReady = false, ytHandshake = 0, ytDeadline = 0, ytVideoId = null;
+      function ytPing() {
+        if (BG.kind !== "youtube" || !bgFrame.contentWindow) return;
+        try { bgFrame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: "bgFrame", channel: "widget" }), "https://www.youtube.com"); } catch (e) { /* not loaded yet */ }
+      }
+      window.addEventListener("message", (e) => {
+        if (BG.kind !== "youtube" || ytReady) return;
+        if (!/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/.test(e.origin || "")) return;
+        let d = null;
+        try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch (err) { d = null; }
+        if (d && (d.event === "onReady" || d.event === "infoDelivery")) {
+          ytReady = true;
+          clearInterval(ytHandshake); clearTimeout(ytDeadline);
+          $("bgYtLink").hidden = true;
+          setBgName("背景: YouTube (" + ytVideoId + ")", true);
+        }
+      });
+      function armYtWatchdog(id) {
+        ytReady = false; ytVideoId = id;
+        $("bgYtLink").hidden = true;
+        clearInterval(ytHandshake); clearTimeout(ytDeadline);
+        ytHandshake = setInterval(ytPing, 600);
+        ytDeadline = setTimeout(() => {
+          clearInterval(ytHandshake);
+          if (ytReady || BG.kind !== "youtube") return;
+          const link = $("bgYtLink");
+          link.href = "https://www.youtube.com/watch?v=" + id;
+          link.hidden = false;
+          setBgName("YouTubeを読み込めませんでした（埋め込みがブロックされているか、この動画は埋め込み不可です）。右のリンクからYouTubeで開けます", false);
+          $("bgClearBtn").disabled = false;
+        }, 9000);
+      }
+      function disarmYtWatchdog() {
+        clearInterval(ytHandshake); clearTimeout(ytDeadline);
+        ytReady = false; ytVideoId = null;
+        $("bgYtLink").hidden = true;
+      }
+      function youtubeId(url) {
+        const m = String(url).match(/(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+        return m ? m[1] : null;
+      }
+      function setBgName(text, on) {
+        const el = $("bgName");
+        el.textContent = text;
+        el.classList.toggle("on", !!on);
+        $("bgClearBtn").disabled = !on;
+      }
+      function applyBgOpacity() {
+        BG.opacity = parseInt($("bgOpacity").value, 10) / 100;
+        BG.dim = parseInt($("bgDim").value, 10) / 100;
+        $("bgOpacityLabel").textContent = $("bgOpacity").value + "%";
+        $("bgDimLabel").textContent = $("bgDim").value + "%";
+        bgMedia.style.opacity = String(BG.opacity);
+        if (!G.playing) drawIdle();
+      }
+      function clearBackground() {
+        BG.active = false; BG.kind = null;
+        disarmYtWatchdog();
+        bgVideo.pause();
+        bgVideo.removeAttribute("src"); bgVideo.load();
+        bgFrame.removeAttribute("src"); bgFrame.hidden = true;
+        bgVideo.hidden = false;
+        if (BG.objectUrl) { URL.revokeObjectURL(BG.objectUrl); BG.objectUrl = null; }
+        bgMedia.hidden = true;
+        setBgName("未設定 — ゲーム画面の後ろに好きな動画を流せます", false);
+        if (!G.playing) drawIdle();
+      }
+      function showVideoEl() {
+        disarmYtWatchdog();
+        bgFrame.hidden = true; bgFrame.removeAttribute("src");
+        bgVideo.hidden = false;
+        bgMedia.hidden = false;
+      }
+      function applyBgFile(file) {
+        if (!file) return;
+        if (BG.objectUrl) URL.revokeObjectURL(BG.objectUrl);
+        BG.objectUrl = URL.createObjectURL(file);
+        showVideoEl();
+        bgVideo.src = BG.objectUrl;
+        bgVideo.muted = $("bgSound").value !== "on";
+        bgVideo.loop = true;
+        bgVideo.style.objectFit = $("bgFit").value;
+        bgVideo.play().catch(() => {});
+        BG.active = true; BG.kind = "file";
+        setBgName("背景: " + file.name, true);
+        applyBgOpacity();
+      }
+      function applyBgUrl(raw) {
+        const url = (raw || "").trim();
+        if (!url) return;
+        const yt = youtubeId(url);
+        if (BG.objectUrl) { URL.revokeObjectURL(BG.objectUrl); BG.objectUrl = null; }
+        if (yt) {
+          bgVideo.pause(); bgVideo.removeAttribute("src"); bgVideo.load(); bgVideo.hidden = true;
+          bgFrame.hidden = false; bgMedia.hidden = false;
+          bgFrame.classList.toggle("contain", $("bgFit").value === "contain");
+          const mute = $("bgSound").value !== "on" ? "1" : "0";
+          // standard embed domain + referrerpolicy on the element: the
+          // nocookie host / a stripped Referer makes the player refuse
+          // playback (error 153) inside app webviews
+          bgFrame.src = "https://www.youtube.com/embed/" + yt + "?autoplay=1&mute=" + mute + "&loop=1&playlist=" + yt + "&controls=0&playsinline=1&rel=0&modestbranding=1&disablekb=1&enablejsapi=1";
+          BG.active = true; BG.kind = "youtube";
+          setBgName("背景: YouTube 読み込み中… (" + yt + ")", true);
+          armYtWatchdog(yt);
+        } else if (/^https?:\/\//i.test(url)) {
+          showVideoEl();
+          bgVideo.src = url;
+          bgVideo.muted = $("bgSound").value !== "on";
+          bgVideo.loop = true; bgVideo.crossOrigin = "anonymous";
+          bgVideo.style.objectFit = $("bgFit").value;
+          bgVideo.play().catch(() => {});
+          BG.active = true; BG.kind = "url";
+          setBgName("背景: " + url, true);
+        } else {
+          setBgName("URLの形式が正しくありません（http/https または YouTube URL）", false);
+          return;
+        }
+        applyBgOpacity();
+        if (!G.playing) drawIdle();
+      }
+      $("bgFile").addEventListener("change", (e) => { if (e.target.files[0]) applyBgFile(e.target.files[0]); });
+      $("bgUrlBtn").addEventListener("click", () => applyBgUrl($("bgUrl").value));
+      $("bgUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyBgUrl(e.target.value); } });
+      $("bgClearBtn").addEventListener("click", clearBackground);
+      $("bgOpacity").addEventListener("input", applyBgOpacity);
+      $("bgDim").addEventListener("input", applyBgOpacity);
+      $("bgFit").addEventListener("change", (e) => {
+        bgVideo.style.objectFit = e.target.value;
+        bgFrame.classList.toggle("contain", e.target.value === "contain");
+      });
+      $("bgSound").addEventListener("change", (e) => {
+        const on = e.target.value === "on";
+        bgVideo.muted = !on;
+        if (on && BG.active && BG.kind !== "youtube") bgVideo.play().catch(() => {});
+        if (BG.kind === "youtube" && BG.active) applyBgUrl($("bgUrl").value);
+      });
+      // keep video playing while game runs / paused overlay etc.
+      bgVideo.addEventListener("pause", () => { if (BG.active && BG.kind !== "youtube" && bgVideo.src) { /* user/browser pause guard */ } });
+
+      /* init */
+      applyBgOpacity();
+      fitCanvas();
+      updateChartInfo();
+      drawIdle();
+    </script>
+  </body>
+</html>
